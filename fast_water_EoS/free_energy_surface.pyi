@@ -5,7 +5,7 @@ thermodynamic state points.
 """
 
 import numpy as np
-from typing import Literal
+from typing import Any, Literal
 from numpy._typing import _AnyShape
 
 
@@ -50,13 +50,6 @@ class FreeEnergySurface:
         Number of internal models for bootstrapping estimation of flexible
         model uncertainties. This parameter is ignored for fixed presets.
         Defaults to 100.
-    extrapolate : bool, optional
-        Whether or not to enable extrapolation, for flexible models; defaults
-        to False. Evaluation of any observable outside the convex hull of the
-        fitting data will return NaN if extrapolation is disabled. (Note that,
-        even if `extrapolate` is set to True, the extrapolated observables
-        are not physically meaningful for flexible models!) This parameter is
-        ignored for fixed presets.
 
     Notes
     -----
@@ -77,21 +70,9 @@ class FreeEnergySurface:
     ndarray, corresponding to flattened copies of the input `V` and `T`. This
     includes when `V` and `T` are provided as single floating point numbers.
 
-    - For flexible models, if the `extrapolate` option is turned off (which is
-    default behavior), input points lying outside of the convex hull of the
-    provided fitting data will return NaN.
-
-        - Otherwise, for fixed models, or for flexible models with the
-        `extrapolate` option explicitly turned on, any input will always
-        return a valid (but not necessarily meaningful) output.
-
-    - Each method has a `lazy` option, which is enabled by default; this
-    option triggers lazy evaluation, where only the nominal model is used for
-    evaluation (thereby saving a factor of `N_models` in computational cost).
-    Disabling lazy evaluation results in taking averages across the ensemble
-    of models, which may be more accurate but costly. This option only affects
-    flexible models. Uncertainty predictors do not have the `lazy` option, as
-    they are always evaluated non-lazily.
+    - For flexible models, input points lying outside of the convex hull of
+    the provided fitting data will return NaN; for fixed models, any input
+    will always return a valid (but not necessarily meaningful) output.
     """
 
     def __init__(
@@ -99,7 +80,6 @@ class FreeEnergySurface:
             method: Literal['bspline', 'poly', 'iapws', 'gerg'] = None,
             dof: int | float = 6,
             N_models: int = 100,
-            extrapolate: bool = False,
         ):
         ...
     
@@ -112,8 +92,10 @@ class FreeEnergySurface:
             p_err: np.ndarray[tuple[int], np.dtype[float]],
             U: np.ndarray[tuple[int], np.dtype[float]],
             U_err: np.ndarray[tuple[int], np.dtype[float]],
-            Cv: np.ndarray[tuple[int], np.dtype[float]] = None,
-            Cv_err: np.ndarray[tuple[int], np.dtype[float]] = None,
+            Cv: np.ndarray[tuple[int], np.dtype[float]] = np.nan,
+            Cv_err: np.ndarray[tuple[int], np.dtype[float]] = np.nan,
+            gamma: np.ndarray[tuple[int], np.dtype[float]] = np.nan,
+            gamma_err: np.ndarray[tuple[int], np.dtype[float]] = np.nan,
         ) -> None:
         """Fits this free energy surface to a set of known values.
 
@@ -143,12 +125,33 @@ class FreeEnergySurface:
             Uncertainties of isochoric heat capacities corresponding to the
             provided volumes and temperatures, in eV/K. Must be provided if
             `Cv` is provided.
+        gamma : array_like of shape (N_data,), optional
+            Isochoric thermal pressure coefficients corresponding to the
+            provided volumes and temperatures, in bar/K. Not necessary for
+            fitting, but improves model curvature when provided.
+        gamma_err : array_like of shape (N_data,), optional
+            Uncertainties of isochoric thermal pressure coefficients
+            corresponding to the provided volumes and temperatures, in bar/K.
+            Must be provided if `gamma` is provided.
         """
+        ...
+
+    
+    def get_params(self, prefix : str = '') -> dict[str, Any]:
+        """Returns the internal representation parameters, such that the full
+        state of the model can be restored using `load_params(...)`."""
+        ...
+
+
+    def load_params(self, params, prefix: str = '') -> None:
+        """Loads the internal representation parameters, such that the full
+        state of the model can be restored from the object returned by
+        `get_params()`."""
         ...
 
 
     def load_from_file(self, file):
-        """Loads this free energy surface from a YAML file.
+        """Loads this free energy surface from a numpy archive (.npz) file.
 
         Parameters
         ----------
@@ -159,7 +162,7 @@ class FreeEnergySurface:
 
 
     def save_to_file(self, file):
-        """Saves this free energy surface to a YAML file.
+        """Saves this free energy surface to a numpy archive (.npz) file.
 
         Parameters
         ----------
@@ -173,7 +176,6 @@ class FreeEnergySurface:
             self,
             V: np.ndarray[_AnyShape, np.dtype[float]] | float,
             T: np.ndarray[_AnyShape, np.dtype[float]] | float,
-            lazy : bool = True,
         ) -> np.ndarray[_AnyShape, np.dtype[float]]:
         """Returns the free energy `F(V, T)`, in units of eV, at the specified
         volume and temperature.
@@ -202,7 +204,6 @@ class FreeEnergySurface:
             self,
             V: np.ndarray[_AnyShape, np.dtype[float]] | float,
             T: np.ndarray[_AnyShape, np.dtype[float]] | float,
-            lazy : bool = True,
         ) -> np.ndarray[_AnyShape, np.dtype[float]]:
         """Returns the internal energy `U = F + TS`, in units of eV, at the
         specified volume and temperature."""
@@ -223,7 +224,6 @@ class FreeEnergySurface:
             self,
             V: np.ndarray[_AnyShape, np.dtype[float]] | float,
             T: np.ndarray[_AnyShape, np.dtype[float]] | float,
-            lazy : bool = True,
         ) -> np.ndarray[_AnyShape, np.dtype[float]]:
         """Returns the entropy `S = -∂F/∂T`, in units of eV/K, at the
         specified volume and temperature.
@@ -252,7 +252,6 @@ class FreeEnergySurface:
             self,
             V: np.ndarray[_AnyShape, np.dtype[float]] | float,
             T: np.ndarray[_AnyShape, np.dtype[float]] | float,
-            lazy : bool = True,
         ) -> np.ndarray[_AnyShape, np.dtype[float]]:
         """Returns the pressure `p = -∂F/∂V`, in units of bar, at the
         specified volume and temperature."""
@@ -273,7 +272,6 @@ class FreeEnergySurface:
             self,
             V: np.ndarray[_AnyShape, np.dtype[float]] | float,
             T: np.ndarray[_AnyShape, np.dtype[float]] | float,
-            lazy : bool = True,
         ) -> np.ndarray[_AnyShape, np.dtype[float]]:
         """Returns the isochoric heat capacity `C = ∂U/∂T`, in units of eV/K,
         at the specified volume and temperature."""
@@ -294,7 +292,6 @@ class FreeEnergySurface:
             self,
             V: np.ndarray[_AnyShape, np.dtype[float]] | float,
             T: np.ndarray[_AnyShape, np.dtype[float]] | float,
-            lazy : bool = True,
         ) -> np.ndarray[_AnyShape, np.dtype[float]]:
         """Returns the isothermal compressibility `β = -(∂V/∂p) / V`, in units
         of bar⁻¹, at the specified volume and temperature."""
@@ -316,7 +313,6 @@ class FreeEnergySurface:
             self,
             V: np.ndarray[_AnyShape, np.dtype[float]] | float,
             T: np.ndarray[_AnyShape, np.dtype[float]] | float,
-            lazy : bool = True,
         ) -> np.ndarray[_AnyShape, np.dtype[float]]:
         """Returns the isochoric thermal pressure coefficient `γ = ∂p/∂T`, in
         units of bar/K, at the specified volume and temperature."""
@@ -338,7 +334,6 @@ class FreeEnergySurface:
             self,
             V: np.ndarray[_AnyShape, np.dtype[float]] | float,
             T: np.ndarray[_AnyShape, np.dtype[float]] | float,
-            lazy : bool = True,
         ) -> np.ndarray[_AnyShape, np.dtype[float]]:
         """Returns the isobaric thermal expansion coefficient `α = (∂V/∂T)
         / V`, in units of K⁻¹, at the specified volume and temperature."""
@@ -360,7 +355,6 @@ class FreeEnergySurface:
             self,
             V: np.ndarray[_AnyShape, np.dtype[float]] | float,
             T: np.ndarray[_AnyShape, np.dtype[float]] | float,
-            lazy : bool = True,
         ) -> np.ndarray[_AnyShape, np.dtype[float]]:
         """Returns the isobaric heat capacity, in units of eV/K, at the
         specified volume and temperature."""
@@ -381,7 +375,6 @@ class FreeEnergySurface:
             self,
             V: np.ndarray[_AnyShape, np.dtype[float]] | float,
             T: np.ndarray[_AnyShape, np.dtype[float]] | float,
-            lazy : bool = True,
         ) -> np.ndarray[_AnyShape, np.dtype[float]]:
         """Returns the isentropic bulk modulus `K = -V(∂p/∂V)`, in units of
         bar, at the specified volume and temperature."""
