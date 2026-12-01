@@ -2,8 +2,9 @@
 Modules related to pure numerical functions of two variables.
 """
 
+import warnings
 import numpy as np
-from scipy.linalg import cho_factor, cho_solve
+from scipy.linalg import cho_factor, cho_solve, eigh
 
 
 FITTING_TAGS = {
@@ -75,6 +76,15 @@ def solve_regularized_lstsq(A_mat, b_vec, Q_mat=None, target=1.0):
         try:
             sol = cho_solve(cho_factor(M_mat), rhs)
         except np.linalg.LinAlgError:
+            try:
+                M_mat = 0.5 * (M_mat + M_mat.T)
+                w, v = eigh(M_mat)
+                eps_floor = 1e-12 * np.max(w)
+                w = np.maximum(w, eps_floor)
+                sol = v @ ((v.T @ rhs) / w[:,None])
+            except np.linalg.LinAlgError, ValueError:
+                continue
+        except ValueError:
             continue
         best_fit = sol[:,-1]
         rss = np.sum((b_vec - (A_mat @ best_fit))**2)
@@ -82,6 +92,14 @@ def solve_regularized_lstsq(A_mat, b_vec, Q_mat=None, target=1.0):
         chi_sq = (rss / denom) if denom > 1.0 else np.inf
         gcv = (N_rows * rss / (denom**2)) if denom > 1.0 else np.inf
         results.append((regularizer, best_fit, chi_sq, gcv))
+
+    if len(results) == 0:
+        warnings.warn('Regularization failed during linear least-squares',
+                      RuntimeWarning)
+        best_fit = np.linalg.lstsq(A_mat, b_vec)[0]
+        rss = np.sum((b_vec - (A_mat @ best_fit))**2)
+        denom = max(N_rows - np.linalg.matrix_rank(A_mat), 1)
+        return best_fit, 0.0, rss / denom
 
     good = [r for r in results if r[2] <= target]
     if len(good) > 0:
