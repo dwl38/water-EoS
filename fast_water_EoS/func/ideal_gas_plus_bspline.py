@@ -576,7 +576,15 @@ class IdealGasPlusBSpline:
         # fit_cov = chi_sq * (M_inv @ (A_norm.T @ A_norm) @ M_inv)
 
         # Bayesian uncertainty
-        fit_cov = np.linalg.pinv(M_mat)
+        # fit_cov = np.linalg.pinv(M_mat)
+
+        # Bayesian uncertainty + jitter + forced symmetrization
+        jitter = 1e-12 * np.trace(M_mat) / M_mat.shape[0]
+        M_mat = 0.5 * (M_mat + M_mat.T)
+        eigenvals, eigenvecs = np.linalg.eigh(M_mat)
+        eigenvals = np.maximum(eigenvals, jitter)
+        fit_cov = (eigenvecs / eigenvals) @ eigenvecs.T
+        fit_cov = 0.5 * (fit_cov + fit_cov.T)
 
         nx = self._xknots.shape[0] - self._px - 1
         ny = self._yknots.shape[0] - self._py - 1
