@@ -37,9 +37,9 @@ def test_iapws(logging_dir: Path, rng: np.random.Generator):
     _SAVEFIG_PARAMS = {'dpi': 300.0, 'bbox_inches': 'tight', 'pad_inches': 0.05}
 
     fes = FreeEnergySurface('iapws')
-    fes.save_to_file(logging_dir / 'read_write.yaml')
+    fes.save_to_file(logging_dir / 'read_write.npz')
     new_fes = FreeEnergySurface('bspline')
-    new_fes.load_from_file(logging_dir / 'read_write.yaml')
+    new_fes.load_from_file(logging_dir / 'read_write.npz')
 
     log_file = open(logging_dir / 'log.txt', 'w')
     time_start_0 = time.time()
@@ -162,9 +162,9 @@ def test_iapws(logging_dir: Path, rng: np.random.Generator):
             if np.isnan(volumes[j-1]):
                 break
         densities = WATER_MASS_DENSITY_CONVERSION / volumes
-        gamma = fes.thermal_pressure_coefficient(volumes, T_range)
-        alpha = fes.thermal_expansion_coefficient(volumes, T_range)
-        beta = fes.compressibility(volumes, T_range)
+        gamma = fes.thermal_pressure_coefficient(volumes, temp)
+        alpha = fes.thermal_expansion_coefficient(volumes, temp)
+        beta = fes.compressibility(volumes, temp)
         ax[0][0].plot(p_range, densities, '-', color=color, label=label)
         ax[0][1].plot(p_range, gamma, '-', color=color)
         ax[1][0].plot(p_range, alpha, '-', color=color)

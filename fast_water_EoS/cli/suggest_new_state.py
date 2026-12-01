@@ -81,8 +81,11 @@ def main() -> None:
     #-------------------------------------------------------------------------
     # Iteratively find maximum uncertainty
 
-    V_min, V_max = np.min(V_obs), np.max(V_obs)
-    T_min, T_max = np.min(T_obs), np.max(T_obs)
+    V_min, V_max = np.nanmin(V_obs), np.nanmax(V_obs)
+    T_min, T_max = np.nanmin(T_obs), np.nanmax(T_obs)
+
+    if (V_max <= V_min) and (T_max <= T_min):
+        raise RuntimeError('Zero search volume!')
     
     while ((V_max - V_min) > _V_TOL) or ((T_max - T_min) > _T_TOL):
 
