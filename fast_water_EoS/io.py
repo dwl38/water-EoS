@@ -3,8 +3,11 @@ import json
 import numpy as np
 from pathlib import Path
 
+
 _MANDATORY_FIELDS = ['V', 'T', 'p', 'p_err', 'U', 'U_err']
-_OPTIONAL_FIELDS = ['Cv', 'Cv_err']
+_OPTIONAL_FIELDS = ['Cv', 'Cv_err', 'gamma', 'gamma_err']
+_ALL_FIELDS = _MANDATORY_FIELDS + _OPTIONAL_FIELDS
+
 
 def read_file(file):
     """Reads a file, presumably containing thermodynamic data from NVT
@@ -29,10 +32,14 @@ def read_file(file):
         Internal total energies
     U_err : ndarray of floats of shape (N_data,)
         Internal total energy uncertainties
-    Cv : ndarray of floats of shape (N_data,) or None
-        Isochoric heat capacities, if present; otherwise None
-    Cv_err : ndarray of floats of shape (N_data,) or None
-        Isochoric heat capacity uncertainties, if present; otherwise None
+    Cv : ndarray of floats of shape (N_data,)
+        Isochoric heat capacities
+    Cv_err : ndarray of floats of shape (N_data,)
+        Isochoric heat capacity uncertainties
+    gamma : ndarray of floats of shape (N_data,)
+        Isochoric thermal pressure coefficients
+    gamma_err : ndarray of floats of shape (N_data,)
+        Isochoric thermal pressure coefficient uncertainties
 
     Notes
     -----
@@ -41,38 +48,36 @@ def read_file(file):
     - **YAML or JSON file.** File extension ending in ".yaml", ".yml", or
       ".json". Should represent a dictionary with all of the fields "V", "T",
       "p", "p_err", "U", and "U_err" present, which should all be lists or
-      otherwise iterables of floats of the same length. The fields "Cv" and
-      "Cv_err" may optionally be present.
+      otherwise iterables of floats of the same length. The fields "Cv",
+      "Cv_err", "gamma", and "gamma_err" may optionally be present.
 
     - **Plaintext DAT file.** File extension ending in ".dat" or ".txt". The
       first two lines will be ignored as comments, and all remaining lines
       will be interpreted as space-separated values, in the following order:
       ```
         # Filename, title, other comments, etc.
-        #    V       T       p     p_err     U     U_err    Cv    Cv_err
-          xxxxxxx xxxxxxx xxxxxxx xxxxxxx xxxxxxx xxxxxxx xxxxxxx xxxxxxx
-          xxxxxxx xxxxxxx xxxxxxx xxxxxxx xxxxxxx xxxxxxx xxxxxxx xxxxxxx
-            ...     ...     ...     ...     ...     ...     ...     ...
+        #   V     T     p   p_err   U   U_err  Cv  Cv_err gamma gamma_err
+          xxxxx xxxxx xxxxx xxxxx xxxxx xxxxx xxxxx xxxxx xxxxx xxxxx
+          xxxxx xxxxx xxxxx xxxxx xxxxx xxxxx xxxxx xxxxx xxxxx xxxxx
+         ...   ...   ...   ...   ...   ...   ...   ...   ...   ...
       ```
-      where the final two columns are optional. Note that the data fields are
+      where the final four columns are optional. Note that data fields are
       positional, i.e. the first column is always interpreted as volume and
       the second column as temperature etc. regardless of what the header
       says!
 
     - **Numpy archive.** File extension ending in ".npz". Should contain the
       fields "V", "T", "p", "p_err", "U", and "U_err", which are all expected
-      to be 1D ndarrays of floats of the same shape. The fields "Cv" and
-      "Cv_err" may optionally be present.
+      to be 1D ndarrays of floats of the same shape. The fields "Cv",
+      "Cv_err", "gamma", and "gamma_err" may optionally be present.
 
-    Any unrecognized file format raises an IOError.
+    Any unrecognized file format raises an IOError. Missing fields will be
+    returned as arrays of NaN values.
     """
     fp = Path(file)
     if not fp.is_file():
         raise IOError(f'{file} not found!')
     extension = fp.suffix
-
-    N_mandatory_fields = len(_MANDATORY_FIELDS)
-    N_all_fields = len(_MANDATORY_FIELDS) + len(_OPTIONAL_FIELDS)
 
     if extension.lower() in ('.yaml', '.yml', '.json', '.npz'):
 
@@ -85,45 +90,53 @@ def read_file(file):
         elif extension.lower() == '.npz':
             loaded = np.load(file)
 
-        present_fields = _MANDATORY_FIELDS.copy()
+        present = {field: True for field in _MANDATORY_FIELDS}
         for field in _MANDATORY_FIELDS:
             if field not in loaded:
                 raise IOError(f'Field "{field}" missing!')
         for field in _OPTIONAL_FIELDS:
-            if field in loaded:
-                present_fields.append(field)
-        missing_count = N_all_fields - len(present_fields)
+            present[field] = (field in loaded)
         
-        sanitized = [np.asarray(loaded[field], dtype=float)
-                     for field in present_fields]
-        broadcasted = np.broadcast_arrays(*sanitized)
-        present_results = tuple((d.ravel() for d in broadcasted))
-        missing_results = tuple((None for _ in range(missing_count)))
-        return present_results + missing_results
+        N_data = None
+        results = list()
+        for field in _ALL_FIELDS:
+            if present[field]:
+                sanitized = np.asarray(loaded[field]).astype(float)
+                if N_data is None:
+                    N_data = len(sanitized)
+                if sanitized.shape != (N_data,):
+                    raise IOError(f'Field "{field}" has wrong shape: '
+                                  f'{sanitized.shape}')
+                results.append(sanitized)
+            else:
+                results.append(np.full(N_data, np.nan))
+
+        return tuple(results)
         
     elif extension.lower() in ('.dat', '.txt'):
 
-        N_fields = None
+        N_present_fields = None
+        N_mandatory_fields = len(_MANDATORY_FIELDS)
+        N_all_fields = len(_ALL_FIELDS)
 
-        full_data = list()
+        present_data = list()
         with open(file, 'r') as stream:
             stream.readline()
             stream.readline()
             for line in stream:
                 tokens = line.split()
-                if N_fields is None:
-                    N_fields = len(tokens)
-                    if ((N_fields != N_mandatory_fields)
-                        and (N_fields != N_all_fields)):
-                        raise IOError('Unexpected number of tokens '
-                                      f'({len(tokens)}) found!')
+                if N_present_fields is None:
+                    N_present_fields = len(tokens)
+                    if (N_present_fields < N_mandatory_fields):
+                        raise IOError('Too few tokens found!')
                 row = [float(token) for token in tokens]
-                full_data.append(row)
-        missing_count = N_all_fields - N_fields
-        full_data = np.asarray(full_data, dtype=float)
-        present_results = tuple((full_data[:,i] for i in range(N_fields)))
-        missing_results = tuple((None for _ in range(missing_count)))
-        return present_results + missing_results
+                present_data.append(row)
+        present_data = np.asarray(present_data, dtype=float)
+        N_data = present_data.shape[0]
+        full_data = np.empty((N_all_fields, N_data), dtype=float)
+        full_data[:N_present_fields,:] = present_data.T
+        full_data[N_present_fields:,:] = np.nan
+        return tuple(full_data)
 
     else:
         raise IOError(f'File format "{extension}" not recognized!')
