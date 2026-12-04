@@ -27,29 +27,31 @@ The input file may also optionally contain the following thermodynamic data:
 
 - $C_V$: The isochoric heat capacity corresponding to $V$ and $T$, in eV/K.
 - $\delta C_V$: Uncertainties of $C_V$, in eV/K.
+- $\gamma$: The isochoric thermal pressure coefficient corresponding to $V$ and $T$, in bar/K.
+- $\delta \gamma$: Uncertainties of $\gamma$, in bar/K.
 
 The input file should be provided in one of the following formats:
 
-- YAML or JSON file. File extension ending in ".yaml", ".yml", or ".json". Should represent a dictionary with all of the fields `V`, `T`, `p`, `p_err`, `U`, and `U_err` present, which should all be lists or otherwise iterables of floats of the same length. The fields `Cv` and `Cv_err` may optionally be present.
+- YAML or JSON file. File extension ending in ".yaml", ".yml", or ".json". Should represent a dictionary with all of the fields `V`, `T`, `p`, `p_err`, `U`, and `U_err` present, which should all be lists or otherwise iterables of floats of the same length. The fields `Cv`, `Cv_err`, `gamma`, and `gamma_err` may optionally be present.
 
 - Plaintext DAT file. File extension ending in ".dat" or ".txt". The first two lines will be ignored as comments, and all remaining lines will be interpreted as space-separated values, in the following order:
 
         # Filename, title, other comments, etc.
-        #    V       T       p     p_err     U     U_err    Cv    Cv_err
-          xxxxxxx xxxxxxx xxxxxxx xxxxxxx xxxxxxx xxxxxxx xxxxxxx xxxxxxx
-          xxxxxxx xxxxxxx xxxxxxx xxxxxxx xxxxxxx xxxxxxx xxxxxxx xxxxxxx
-            ...     ...     ...     ...     ...     ...     ...     ...
+        #    V       T       p     p_err     U     U_err    Cv    Cv_err   gamma  gamma_err
+          xxxxxxx xxxxxxx xxxxxxx xxxxxxx xxxxxxx xxxxxxx xxxxxxx xxxxxxx xxxxxxx xxxxxxx
+          xxxxxxx xxxxxxx xxxxxxx xxxxxxx xxxxxxx xxxxxxx xxxxxxx xxxxxxx xxxxxxx xxxxxxx
+            ...     ...     ...     ...     ...     ...     ...     ...     ...     ...
 
-  where the final two columns are optional. Note that the data fields are positional, i.e. the first column is always interpreted as volume and the second column as temperature etc. regardless of what the header says!
+  where the final four columns are optional. Note that the data fields are positional, i.e. the first column is always interpreted as volume and the second column as temperature etc. regardless of what the header says!
 
-- Numpy archive. File extension ending in ".npz". Should contain the fields `V`, `T`, `p`, `p_err`, `U`, and `U_err`, which are all expected to be 1D ndarrays of floats of the same shape. The fields `Cv` and `Cv_err` may optionally be present.
+- Numpy archive. File extension ending in ".npz". Should contain the fields `V`, `T`, `p`, `p_err`, `U`, and `U_err`, which are all expected to be 1D ndarrays of floats of the same shape. The fields `Cv`, `Cv_err`, `gamma`, and `gamma_err` may optionally be present.
 
-The command line script then writes a folder called "EoS" within the working directory (unless otherwise specified by the `-o` argument), which contains plots of the fitted Equation of State, as well as a "EoS.yaml" file. This file can be loaded using the `FreeEnergySurface` object:
+The command line script then writes a folder called "EoS" within the working directory (unless otherwise specified by the `-o` argument), which contains plots of the fitted Equation of State, as well as a "EoS.npz" file. This file can be loaded using the `FreeEnergySurface` object:
 ```
 from fast_water_EoS.free_energy_surface import FreeEnergySurface
 
 fes = FreeEnergySurface()
-fes.load_from_file('EoS.yaml')
+fes.load_from_file('EoS.npz')
 ```
 
 after which thermodynamic properties can be calculated using `FreeEnergySurface`'s methods, e.g. for your own custom analysis/plotting scripts.
@@ -75,6 +77,10 @@ v0.4.0: Major change in backend:
     directly from parameter covariances) rather than ensemble of fitted models
     - B-splines can now support arbitrary knot spacings, and optionally can
     enable automatic knot refinement during fitting
+    - FreeEnergySurface can be additionally fitted to thermal pressure
+    coefficient data
+    - FreeEnergySurface now saved as a `.npz` file instead of a `.yaml` file
+    - `plot_EoS_with_data` script refined slightly
 
 v0.3.0: FreeEnergySurface now uses a variable reference volume/temperature,
 which is set from the centre-of-mass of the provided fitting data, rather than
