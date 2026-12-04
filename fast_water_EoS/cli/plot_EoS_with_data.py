@@ -33,7 +33,26 @@ from fast_water_EoS.cli.build_equation_of_state import (
     _SAVEFIG_PARAMS,
 )
 
+
 _FILE_PREFIX = 'plot-w-data-'
+
+
+def _plot_isocurve(
+        V_pts, T_pts, x_pts, curve_f, curve_f_unc, x_obs, x_obs_err, y_obs,
+        y_obs_err, mask, ax, color, zorder, label=None,
+    ) -> None:
+    curve_nom = curve_f(V_pts, T_pts)
+    curve_err = 2.0 * curve_f_unc(V_pts, T_pts)
+    ax.fill_between(x_pts, curve_nom - curve_err, curve_nom + curve_err,
+                    color=color, ec='none', alpha=0.3, zorder=zorder)
+    ax.plot(x_pts, curve_nom, '-', color=color, label=label,
+            zorder=(1.0 + zorder))
+    idx = mask & (np.isfinite(y_obs) & np.isfinite(y_obs_err))
+    if np.count_nonzero(idx) > 0:
+        ax.errorbar(x_obs[idx], y_obs[idx], xerr=(2.0 * x_obs_err[idx]),
+                    yerr=(2.0 * y_obs_err[idx]), fmt='o', color=color,
+                    mec=color, mfc='none', zorder=(1.1 + zorder))
+
 
 def main() -> None:
 
@@ -355,45 +374,39 @@ def main() -> None:
         x = np.linspace(0.0, 1.0, len(isochore_densities))
         colors = np.c_[x, 0.75 - (3.0 * ((x - 0.5)**2)), 1.0 - x]
 
-        fig, ax = plt.subplots(1, 2, layout='constrained')
-        fig.set_size_inches(9.0, 3.5)
+        fig, ax = plt.subplots(2, 2, layout='constrained')
+        fig.set_size_inches(9.0, 7.0)
         for density, color, zorder in zip(isochore_densities, colors, x):
             label = (r'$\rho\,=\,' + f'{density:.0f}'
                      + r'\,\text{kg}/\text{m}^3$')
             vol = WATER_MASS_DENSITY_CONVERSION / density
-            p_curve = fes.pressure(vol, T_range)
-            p_curve_err = 2.0 * fes.pressure_unc(vol, T_range)
-            Cv = fes.heat_capacity(vol, T_range)
-            Cv_err = 2.0 * fes.heat_capacity_unc(vol, T_range)
-            ax[0].fill_between(T_range, p_curve - p_curve_err,
-                               p_curve + p_curve_err, color=color, ec='none',
-                               alpha=0.3, zorder=zorder)
-            ax[0].plot(T_range, p_curve, '-', color=color, label=label,
-                       zorder=(1.0 + zorder))
-            mask = (rho_obs == density) & (np.isfinite(p_obs)
-                                           & np.isfinite(p_obs_err))
-            if np.count_nonzero(mask) > 0:
-                ax[0].errorbar(T_obs[mask], p_obs[mask],
-                               yerr=(2.0 * p_obs_err[mask]), fmt='o',
-                               color=color, mec=color, mfc='none',
-                               zorder=(1.1 + zorder))
-            ax[1].fill_between(T_range, Cv - Cv_err, Cv + Cv_err, color=color,
-                               ec='none', alpha=0.3, zorder=zorder)
-            ax[1].plot(T_range, Cv, '-', color=color, zorder=(1.0 + zorder))
-            mask = (rho_obs == density) & (np.isfinite(Cv_obs)
-                                           & np.isfinite(Cv_obs_err))
-            if np.count_nonzero(mask) > 0:
-                ax[1].errorbar(T_obs[mask], Cv_obs[mask],
-                               yerr=(2.0 * Cv_obs_err[mask]), fmt='o',
-                               color=color, mec=color, mfc='none',
-                               zorder=(1.1 + zorder))
+            mask = (rho_obs == density)
+            _plot_isocurve(vol, T_range, T_range, fes.internal_energy,
+                           fes.internal_energy_unc, T_obs,
+                           np.zeros_like(T_obs), U_obs, U_obs_err, mask,
+                           ax[0][0], color, zorder, label=label)
+            _plot_isocurve(vol, T_range, T_range, fes.pressure,
+                           fes.pressure_unc, T_obs, np.zeros_like(T_obs),
+                           p_obs, p_obs_err, mask, ax[0][1], color, zorder)
+            _plot_isocurve(vol, T_range, T_range, fes.heat_capacity,
+                           fes.heat_capacity_unc, T_obs, np.zeros_like(T_obs),
+                           Cv_obs, Cv_obs_err, mask, ax[1][0], color, zorder)
+            _plot_isocurve(vol, T_range, T_range,
+                           fes.thermal_pressure_coefficient,
+                           fes.thermal_pressure_coefficient_unc, T_obs,
+                           np.zeros_like(T_obs), gamma_obs, gamma_obs_err,
+                           mask, ax[1][1], color, zorder)
         for i in range(2):
-            ax[i].set_xlim(*temp_range)
-            ax[i].set_xlabel(r'$T\;[\text{K}]$')
-        ax[0].set_ylabel(r'$p\;[\text{bar}]$')
-        ax[0].set_title('Pressure')
-        ax[1].set_ylabel(r'$C_{V}\;[\text{eV}/\text{K}]$')
-        ax[1].set_title('Isochoric heat capacity')
+            for j in range(2):
+                ax[i][j].set_xlabel(r'$T\;[\text{K}]$')
+        ax[0][0].set_ylabel(r'$U\;[\text{eV}]$')
+        ax[0][0].set_title('Internal energy')
+        ax[0][1].set_ylabel(r'$p\;[\text{bar}]$')
+        ax[0][1].set_title('Pressure')
+        ax[1][0].set_ylabel(r'$C_{V}\;[\text{eV}/\text{K}]$')
+        ax[1][0].set_title('Isochoric heat capacity')
+        ax[1][1].set_ylabel(r'$\gamma\;[\text{bar}/\text{K}]$')
+        ax[1][1].set_title('Isochoric thermal pressure coefficient')
         fig.suptitle('Isochores')
         fig.legend(loc='outside right center')
         fig.savefig(output_dir / (_FILE_PREFIX + 'isochores.png'),
@@ -418,8 +431,8 @@ def main() -> None:
         x = np.linspace(0.0, 1.0, len(isotherm_temps))
         colors = np.c_[x, 0.75 - (3.0 * ((x - 0.5)**2)), 1.0 - x]
 
-        fig, ax = plt.subplots(1, 2, layout='constrained')
-        fig.set_size_inches(9.0, 3.5)
+        fig, ax = plt.subplots(2, 2, layout='constrained')
+        fig.set_size_inches(9.0, 7.0)
         for temp, color, zorder in zip(isotherm_temps, colors, x):
             label = r'$T\,=\,' + f'{temp:.0f}' + r'\,\text{K}$'
             p_range = fes.pressure(V_range, temp)
@@ -452,40 +465,41 @@ def main() -> None:
             volumes_err = np.abs(volumes * beta * p_unc)
             densities_err = (WATER_MASS_DENSITY_CONVERSION * volumes_err
                              / (volumes**2))
-            Cv = fes.heat_capacity(volumes, temp)
-            Cv_err = 2.0 * fes.heat_capacity_unc(volumes, temp)
             mask = (T_obs == temp)
-            ax[0].fill_between(p_range, densities - densities_err,
-                               densities + densities_err, color=color,
-                               ec='none', alpha=0.3, zorder=zorder)
-            ax[0].plot(p_range, densities, '-', color=color, label=label,
-                       zorder=(1.0 + zorder))
-            mask = (T_obs == temp) & (np.isfinite(p_obs)
-                                      & np.isfinite(p_obs_err))
+            _plot_isocurve(volumes, temp, p_range, fes.internal_energy,
+                           fes.internal_energy_unc, p_obs, p_obs_err, U_obs,
+                           U_obs_err, mask, ax[0][0], color, zorder,
+                           label=label)
+            ax[0][1].fill_between(p_range, densities - densities_err,
+                                  densities + densities_err, color=color,
+                                  ec='none', alpha=0.3, zorder=zorder)
+            ax[0][1].plot(p_range, densities, '-', color=color,
+                          zorder=(1.0 + zorder))
+            idx = mask & (np.isfinite(p_obs) & np.isfinite(p_obs_err))
             if np.count_nonzero(mask) > 0:
-                ax[0].errorbar(p_obs[mask], rho_obs[mask],
-                               xerr=(2.0 * p_obs_err[mask]), fmt='o',
-                               color=color, mec=color, mfc='none',
-                               zorder=(1.1 + zorder))
-            ax[1].fill_between(p_range, Cv - Cv_err, Cv + Cv_err, color=color,
-                               ec='none', alpha=0.3, zorder=zorder)
-            ax[1].plot(p_range, Cv, '-', color=color, zorder=(1.0 + zorder))
-            mask = (T_obs == temp) & ((np.isfinite(p_obs)
-                                       & np.isfinite(p_obs_err))
-                                      & (np.isfinite(Cv_obs)
-                                         & np.isfinite(Cv_obs_err)))
-            if np.count_nonzero(mask) > 0:
-                ax[1].errorbar(p_obs[mask], Cv_obs[mask],
-                               xerr=(2.0 * p_obs_err[mask]),
-                               yerr=(2.0 * Cv_obs_err[mask]), fmt='o',
-                               color=color, mec=color, mfc='none',
-                               zorder=(1.1 + zorder))
+                ax[0][1].errorbar(p_obs[idx], rho_obs[idx],
+                                  xerr=(2.0 * p_obs_err[idx]), fmt='o',
+                                  color=color, mec=color, mfc='none',
+                                  zorder=(1.1 + zorder))
+            _plot_isocurve(volumes, temp, p_range, fes.heat_capacity,
+                           fes.heat_capacity_unc, p_obs, p_obs_err, Cv_obs,
+                           Cv_obs_err, mask, ax[1][0], color, zorder)
+            _plot_isocurve(volumes, temp, p_range,
+                           fes.thermal_pressure_coefficient,
+                           fes.thermal_pressure_coefficient_unc, p_obs,
+                           p_obs_err, gamma_obs, gamma_obs_err, mask,
+                           ax[1][1], color, zorder)
         for i in range(2):
-            ax[i].set_xlabel(r'$p\;[\text{bar}]$')
-        ax[0].set_ylabel(r'$\rho\;[\text{kg}/\text{m}^3]$')
-        ax[0].set_title('Density')
-        ax[1].set_ylabel(r'$C_{V}\;[\text{eV}/\text{K}]$')
-        ax[1].set_title('Isochoric heat capacity')
+            for j in range(2):
+                ax[i][j].set_xlabel(r'$p\;[\text{bar}]$')
+        ax[0][0].set_ylabel(r'$U\;[\text{eV}]$')
+        ax[0][0].set_title('Internal energy')
+        ax[0][1].set_ylabel(r'$\rho\;[\text{kg}/\text{m}^3]$')
+        ax[0][1].set_title('Density')
+        ax[1][0].set_ylabel(r'$C_{V}\;[\text{eV}/\text{K}]$')
+        ax[1][0].set_title('Isochoric heat capacity')
+        ax[1][1].set_ylabel(r'$\gamma\;[\text{bar}/\text{K}]$')
+        ax[1][1].set_title('Isochoric thermal pressure coefficient')
         fig.suptitle('Isotherms')
         fig.legend(loc='outside right center')
         fig.savefig(output_dir / (_FILE_PREFIX + 'isotherms.png'),
