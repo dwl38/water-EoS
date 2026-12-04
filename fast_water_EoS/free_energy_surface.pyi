@@ -79,7 +79,7 @@ class FreeEnergySurface:
             self,
             method: Literal['bspline', 'poly', 'iapws', 'gerg'] = None,
             dof: int | float = 6,
-            N_models: int = 100,
+            N_models: int = 200,
         ):
         ...
     

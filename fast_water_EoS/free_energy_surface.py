@@ -12,7 +12,7 @@ from .misc import broadcast_and_flatten
 
 class FreeEnergySurface:
 
-    def __init__(self, method=None, dof=6, N_models=100):
+    def __init__(self, method=None, dof=6, N_models=200):
         if method is None or method == 'bspline':
             self.f = None
             self._method = 'bspline'
@@ -37,6 +37,7 @@ class FreeEnergySurface:
         self._T_ref = CRITICAL_TEMPERATURE
         self._U_offset = 0.0
         self._committee = None
+        self._unc_multiplier = 1.0
         self._convex_hull_eqns = None
     
 
@@ -50,6 +51,7 @@ class FreeEnergySurface:
             self._T_ref = CRITICAL_TEMPERATURE
             self._U_offset = 0.0
             self._committee = None
+            self._unc_multiplier = 1.0
             self._convex_hull_eqns = None
             warnings.warn('Cannot fit onto fixed functional form!',
                           UserWarning)
@@ -150,8 +152,23 @@ class FreeEnergySurface:
             self._committee = list()
             for _ in range(self._N_models):
                 self._committee.append(self.f.get_bootstrap_model(rng))
+            self._unc_multiplier = 1.0
+            def _geom_mean(x) -> float:
+                return float(np.exp(np.mean(np.log(x))))
+            def _unc_ratio(obs_err, pred_err) -> float:
+                idx = np.isfinite(obs_err)
+                if np.count_nonzero(idx) < 4:
+                    return 1.0
+                unc_ratios = obs_err[idx] / pred_err(V[idx], T[idx])
+                return _geom_mean(unc_ratios)
+            a = _unc_ratio(p_err, self.pressure_unc)
+            b = _unc_ratio(U_err, self.internal_energy_unc)
+            c = _unc_ratio(Cv_err, self.heat_capacity_unc)
+            d = _unc_ratio(gamma_err, self.thermal_pressure_coefficient_unc)
+            self._unc_multiplier = max(_geom_mean([a, b, c, d]), 1.0)
         else:
             self._committee = None
+            self._unc_multiplier = 1.0
 
 
     def get_params(self, prefix=''):
@@ -163,6 +180,7 @@ class FreeEnergySurface:
             prefix + 'V_ref': float(self._V_ref),
             prefix + 'T_ref': float(self._T_ref),
             prefix + 'U_offset': float(self._U_offset),
+            prefix + 'unc_multiplier': float(self._unc_multiplier),
         }
         if self._convex_hull_eqns is not None:
             params[prefix + 'convex_hull_eqns'] = self._convex_hull_eqns
@@ -179,6 +197,7 @@ class FreeEnergySurface:
         self._V_ref = float(params[prefix + 'V_ref'])
         self._T_ref = float(params[prefix + 'T_ref'])
         self._U_offset = float(params[prefix + 'U_offset'])
+        self._unc_multiplier = float(params[prefix + 'unc_multiplier'])
         if (prefix + 'convex_hull_eqns') in params:
             self._convex_hull_eqns = params[prefix + 'convex_hull_eqns']
         else:
@@ -236,7 +255,8 @@ class FreeEnergySurface:
         if self._committee is None:
             return np.zeros_like(x)
         query = [model.f(x, y) for model in self._committee]
-        result = K_B * T * np.std(query, axis=0)
+        stdev = self._unc_multiplier * np.std(query, axis=0)
+        result = K_B * T * stdev
         return np.where(mask, np.abs(result), np.nan)
         
 
@@ -251,7 +271,8 @@ class FreeEnergySurface:
         if self._committee is None:
             return np.zeros_like(x)
         query = [model.dfdy(x, y) for model in self._committee]
-        result = K_B * T * y * np.std(query, axis=0)
+        stdev = self._unc_multiplier * np.std(query, axis=0)
+        result = K_B * T * y * stdev
         return np.where(mask, np.abs(result), np.nan)
 
 
@@ -267,7 +288,8 @@ class FreeEnergySurface:
             return np.zeros_like(x)
         query = [((y * model.dfdy(x, y)) - model.f(x, y))
                  for model in self._committee]
-        result = K_B * np.std(query, axis=0)
+        stdev = self._unc_multiplier * np.std(query, axis=0)
+        result = K_B * stdev
         return np.where(mask, np.abs(result), np.nan)
     
 
@@ -282,7 +304,8 @@ class FreeEnergySurface:
         if self._committee is None:
             return np.zeros_like(x)
         query = [model.dfdx(x, y) for model in self._committee]
-        result = PRESSURE_CONVERSION * K_B * T * x * np.std(query, axis=0) / V
+        stdev = self._unc_multiplier * np.std(query, axis=0)
+        result = PRESSURE_CONVERSION * K_B * T * x * stdev / V
         return np.where(mask, np.abs(result), np.nan)
 
 
@@ -297,7 +320,8 @@ class FreeEnergySurface:
         if self._committee is None:
             return np.zeros_like(x)
         query = [model.ddfdyy(x, y) for model in self._committee]
-        result = -K_B * (y**2) * np.std(query, axis=0)
+        stdev = self._unc_multiplier * np.std(query, axis=0)
+        result = -K_B * (y**2) * stdev
         return np.where(mask, np.abs(result), np.nan)
     
 
@@ -316,7 +340,8 @@ class FreeEnergySurface:
             (1. / (((2. * model.dfdx(x, y)) + (x * model.ddfdxx(x, y))) * x))
             for model in self._committee
         ]
-        result = V * np.std(query, axis=0) / (PRESSURE_CONVERSION * K_B * T)
+        stdev = self._unc_multiplier * np.std(query, axis=0)
+        result = V * stdev / (PRESSURE_CONVERSION * K_B * T)
         return np.where(mask, np.abs(result), np.nan)
 
 
@@ -335,7 +360,8 @@ class FreeEnergySurface:
             (x * (model.dfdx(x, y) - (y * model.ddfdxy(x, y))))
             for model in self._committee
         ]
-        result = PRESSURE_CONVERSION * K_B * np.std(query, axis=0) / V
+        stdev = self._unc_multiplier * np.std(query, axis=0)
+        result = PRESSURE_CONVERSION * K_B * stdev / V
         return np.where(mask, np.abs(result), np.nan)
 
 
@@ -356,7 +382,8 @@ class FreeEnergySurface:
              / ((2. * model.dfdx(x, y)) + (x * model.ddfdxx(x, y))))
             for model in self._committee
         ]
-        result = np.std(query, axis=0) / T
+        stdev = self._unc_multiplier * np.std(query, axis=0)
+        result = stdev / T
         return np.where(mask, np.abs(result), np.nan)
 
 
@@ -379,7 +406,8 @@ class FreeEnergySurface:
              - ((y**2) * model.ddfdyy(x, y)))
             for model in self._committee
         ]
-        result = K_B * np.std(query, axis=0)
+        stdev = self._unc_multiplier * np.std(query, axis=0)
+        result = K_B * stdev
         return np.where(mask, np.abs(result), np.nan)
     
 
@@ -403,7 +431,8 @@ class FreeEnergySurface:
                 / ((y**2) * model.ddfdyy(x, y))))
             for model in self._committee
         ]
-        result = PRESSURE_CONVERSION * K_B * T * np.std(query, axis=0) / V
+        stdev = self._unc_multiplier * np.std(query, axis=0)
+        result = PRESSURE_CONVERSION * K_B * T * stdev / V
         return np.where(mask, np.abs(result), np.nan)
     
 
