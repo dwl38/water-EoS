@@ -82,7 +82,7 @@ def solve_regularized_lstsq(A_mat, b_vec, Q_mat=None, target=1.0):
                 eps_floor = 1e-12 * np.max(w)
                 w = np.maximum(w, eps_floor)
                 sol = v @ ((v.T @ rhs) / w[:,None])
-            except np.linalg.LinAlgError, ValueError:
+            except (np.linalg.LinAlgError, ValueError):
                 continue
         except ValueError:
             continue
