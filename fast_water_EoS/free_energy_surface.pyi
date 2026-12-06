@@ -14,8 +14,8 @@ class FreeEnergySurface:
     terms of the dimensionless free energy as a function of reduced density
     and reduced inverse temperature:
     ```
-    x  =  V𞁞 / V ,
-    y  =  T𞁞 / T ,
+    x  =  V₀ / V ,
+    y  =  T₀ / T ,
     F(V, T)  =  kT f(x, y) ,
     ```
 
@@ -49,7 +49,7 @@ class FreeEnergySurface:
     N_models : int, optional
         Number of internal models for bootstrapping estimation of flexible
         model uncertainties. This parameter is ignored for fixed presets.
-        Defaults to 100.
+        Defaults to 200.
 
     Notes
     -----
