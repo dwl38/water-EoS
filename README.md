@@ -71,6 +71,10 @@ We are also planning the functionality to fit "delta" Equations of State (i.e. p
 ## Changelog
 
 ```
+v0.4.1: Implementation of ObservableSurface and IAPWSViscosity
+
+v0.4.0a0: Emergency bug fix
+
 v0.4.0: Major change in backend:
     - Removed support for "polynomial" fitting
     - Uncertainty estimate now based on ensemble of fitting functions (derived
