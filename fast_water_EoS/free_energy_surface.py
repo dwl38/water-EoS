@@ -60,6 +60,8 @@ class FreeEnergySurface:
         inputs = broadcast_and_flatten(V, T, p, p_err, U, U_err, Cv, Cv_err,
                                        gamma, gamma_err)
         V, T, p, p_err, U, U_err, Cv, Cv_err, gamma, gamma_err = inputs
+        if np.any(np.isnan(V)) or np.any(np.isnan(T)):
+            raise RuntimeError('Invalid (V, T) point found!')
 
         self._V_ref = float(min(2.0 * np.min(V), 1.0 / np.mean(1.0 / V)))
         self._T_ref = float(min(2.0 * np.min(T), 1.0 / np.mean(1.0 / T)))
@@ -79,7 +81,10 @@ class FreeEnergySurface:
             weights = np.zeros(points.shape[0], dtype=float)
             for k in range(3):
                 np.add.at(weights, s[:,k], areas / 3.0)
-            self._U_offset = float(np.dot(weights, U) / np.sum(weights))
+            valid = np.isfinite(U)
+            self._U_offset = float(
+                np.dot(weights[valid], U[valid]) / np.sum(weights[valid])
+            )
             edges = triangulation.convex_hull
             edge_vec = points[edges[:,1]] - points[edges[:,0]]
             normals = np.column_stack([edge_vec[:,1], -edge_vec[:,0]])
@@ -91,7 +96,7 @@ class FreeEnergySurface:
             offsets[sign_flip] *= -1
             self._convex_hull_eqns = np.column_stack([normals, offsets])
         except QhullError:
-            self._U_offset = np.mean(U)
+            self._U_offset = np.nanmean(U)
             self._convex_hull_eqns = None
 
         full_x, full_y = list(), list()
