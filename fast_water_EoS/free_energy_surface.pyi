@@ -77,7 +77,7 @@ class FreeEnergySurface:
 
     def __init__(
             self,
-            method: Literal['bspline', 'poly', 'iapws', 'gerg'] = None,
+            method: Literal['bspline', 'iapws', 'gerg'] = None,
             dof: int | float = 6,
             N_models: int = 200,
         ):
