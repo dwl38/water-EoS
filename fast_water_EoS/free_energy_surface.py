@@ -7,7 +7,7 @@ from .func.iapws import IAPWS95
 from .func.gerg import GERG2008
 from .constants import (K_B, PRESSURE_CONVERSION, CRITICAL_VOLUME,
                         CRITICAL_TEMPERATURE)
-from .misc import broadcast_and_flatten
+from .misc import broadcast_and_flatten, geom_mean
 
 
 class FreeEnergySurface:
@@ -157,19 +157,17 @@ class FreeEnergySurface:
             for _ in range(self._N_models):
                 self._committee.append(self.f.get_bootstrap_model(rng))
             self._unc_multiplier = 1.0
-            def _geom_mean(x) -> float:
-                return float(np.exp(np.mean(np.log(x))))
             def _unc_ratio(obs_err, pred_err) -> float:
                 idx = np.isfinite(obs_err)
                 if np.count_nonzero(idx) < 4:
                     return 1.0
                 unc_ratios = obs_err[idx] / pred_err(V[idx], T[idx])
-                return _geom_mean(unc_ratios)
+                return geom_mean(unc_ratios)
             a = _unc_ratio(p_err, self.pressure_unc)
             b = _unc_ratio(U_err, self.internal_energy_unc)
             c = _unc_ratio(Cv_err, self.heat_capacity_unc)
             d = _unc_ratio(gamma_err, self.thermal_pressure_coefficient_unc)
-            self._unc_multiplier = max(_geom_mean([a, b, c, d]), 1.0)
+            self._unc_multiplier = max(geom_mean([a, b, c, d]), 1.0)
         else:
             self._committee = None
             self._unc_multiplier = 1.0

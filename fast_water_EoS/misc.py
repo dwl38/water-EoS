@@ -67,10 +67,15 @@ def castable(x: Any, t: type) -> bool:
         return False
 
 
-def pos_divide(num: float, x: np.ndarray):
+def pos_divide(num: float, x: np.ndarray) -> np.ndarray:
     """Performs `num / x` for positive `x`, and returns zeros where `x` is
     zero or negative."""
     return np.divide(num, x, out=np.zeros_like(x), where=(x>0.0))
+
+
+def geom_mean(x: np.ndarray) -> float:
+    """Returns the geometric mean of the elements of `x`."""
+    return float(np.exp(np.mean(np.log(np.abs(x)))))
 
 
 def broadcast_and_flatten(*args):
