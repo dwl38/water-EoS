@@ -9,7 +9,7 @@ _PROG_DESC_HEADER = '''
  >    python plot_EoS_with_data.py <input_file> <EoS_file> [-o <output_dir>]
 
  where `input_file` is the same as with `build_equation_of_state`, while
- `EoS_file` is the YAML file produced by `build_equation_of_state`.
+ `EoS_file` is the .npz file produced by `build_equation_of_state`.
 
 ==============================================================================
 '''
