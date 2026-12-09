@@ -66,11 +66,13 @@ Additionally, the following scripts are also available from the command line:
 
 - `plot_EoS_with_data` recreates similar plots as the `build_equation_of_state` script, but using data-rescaled bounds (rather than fixed presets) for better comparison.
 
-We are also planning the functionality to fit "delta" Equations of State (i.e. perturbative free energy differences from a reference substance), but this is currently work in progress.
+- `build_delta_EoS` behaves similarly to `build_equation_of_state`, but creates a DeltaFreeEnergySurface from a provided baseline model instead. This models the resulting Equation of State as a perturbative free energy difference from the reference baseline model, which may be useful in data-sparse contexts.
 
 ## Changelog
 
 ```
+v0.5.0: Implementation of DeltaFreeEnergySurface and `build_delta_EoS`
+
 v0.4.1: Implementation of ObservableSurface and IAPWSViscosity
 
 v0.4.0a0: Emergency bug fix
