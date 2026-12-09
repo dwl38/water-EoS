@@ -137,7 +137,6 @@ class FreeEnergySurface:
             data_err.extend(Cv_red_err[valid])
             data_tags.extend([FITTING_TAGS['y2ddfdyy'],] * count)
 
-
         gamma_red = gamma * V / (PRESSURE_CONVERSION * K_B)
         gamma_red_err = gamma_err * V / (PRESSURE_CONVERSION * K_B)
         valid = np.isfinite(gamma_red) & np.isfinite(gamma_red_err)
