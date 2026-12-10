@@ -1,6 +1,8 @@
 import sys
 import shutil
 import fast_water_EoS.cli.build_delta_EoS
+import fast_water_EoS.cli.suggest_new_state
+import fast_water_EoS.cli.plot_EoS_with_data
 from pathlib import Path
 
 
@@ -11,6 +13,12 @@ def test_delta_EoS_for_spce_against_spce(monkeypatch):
     with monkeypatch.context() as m:
         m.setattr(sys, 'argv', ['build_delta_EoS', 'tests/data_spce.dat', 'test_logs/EoS_spce/EoS.npz', '-o', 'test_logs/delta_EoS/spce_spce'])
         fast_water_EoS.cli.build_delta_EoS.main()
+    with monkeypatch.context() as m:
+        m.setattr(sys, 'argv', ['suggest_new_state', 'tests/data_spce.dat', 'test_logs/delta_EoS/spce_spce/delta-EoS.npz', '-o', 'test_logs/delta_EoS/spce_spce'])
+        fast_water_EoS.cli.suggest_new_state.main()
+    with monkeypatch.context() as m:
+        m.setattr(sys, 'argv', ['plot_EoS_with_data', 'tests/data_spce.dat', 'test_logs/delta_EoS/spce_spce/delta-EoS.npz', '-o', 'test_logs/delta_EoS/spce_spce'])
+        fast_water_EoS.cli.plot_EoS_with_data.main()
 
 
 def test_delta_EoS_for_spce_against_iapws(monkeypatch):
@@ -20,6 +28,12 @@ def test_delta_EoS_for_spce_against_iapws(monkeypatch):
     with monkeypatch.context() as m:
         m.setattr(sys, 'argv', ['build_delta_EoS', 'tests/data_spce.dat', 'iapws', '-o', 'test_logs/delta_EoS/spce_iapws'])
         fast_water_EoS.cli.build_delta_EoS.main()
+    with monkeypatch.context() as m:
+        m.setattr(sys, 'argv', ['suggest_new_state', 'tests/data_spce.dat', 'test_logs/delta_EoS/spce_iapws/delta-EoS.npz', '-o', 'test_logs/delta_EoS/spce_iapws'])
+        fast_water_EoS.cli.suggest_new_state.main()
+    with monkeypatch.context() as m:
+        m.setattr(sys, 'argv', ['plot_EoS_with_data', 'tests/data_spce.dat', 'test_logs/delta_EoS/spce_iapws/delta-EoS.npz', '-o', 'test_logs/delta_EoS/spce_iapws'])
+        fast_water_EoS.cli.plot_EoS_with_data.main()
 
 
 def test_delta_EoS_for_spce_against_gerg(monkeypatch):
@@ -29,6 +43,12 @@ def test_delta_EoS_for_spce_against_gerg(monkeypatch):
     with monkeypatch.context() as m:
         m.setattr(sys, 'argv', ['build_delta_EoS', 'tests/data_spce.dat', 'gerg', '-o', 'test_logs/delta_EoS/spce_gerg'])
         fast_water_EoS.cli.build_delta_EoS.main()
+    with monkeypatch.context() as m:
+        m.setattr(sys, 'argv', ['suggest_new_state', 'tests/data_spce.dat', 'test_logs/delta_EoS/spce_gerg/delta-EoS.npz', '-o', 'test_logs/delta_EoS/spce_gerg'])
+        fast_water_EoS.cli.suggest_new_state.main()
+    with monkeypatch.context() as m:
+        m.setattr(sys, 'argv', ['plot_EoS_with_data', 'tests/data_spce.dat', 'test_logs/delta_EoS/spce_gerg/delta-EoS.npz', '-o', 'test_logs/delta_EoS/spce_gerg'])
+        fast_water_EoS.cli.plot_EoS_with_data.main()
 
 
 def test_delta_EoS_for_spcfw_against_spce(monkeypatch):
@@ -38,6 +58,12 @@ def test_delta_EoS_for_spcfw_against_spce(monkeypatch):
     with monkeypatch.context() as m:
         m.setattr(sys, 'argv', ['build_delta_EoS', 'tests/data_spcfw.dat', 'test_logs/EoS_spce/EoS.npz', '-o', 'test_logs/delta_EoS/spcfw_spce'])
         fast_water_EoS.cli.build_delta_EoS.main()
+    with monkeypatch.context() as m:
+        m.setattr(sys, 'argv', ['suggest_new_state', 'tests/data_spcfw.dat', 'test_logs/delta_EoS/spcfw_spce/delta-EoS.npz', '-o', 'test_logs/delta_EoS/spcfw_spce'])
+        fast_water_EoS.cli.suggest_new_state.main()
+    with monkeypatch.context() as m:
+        m.setattr(sys, 'argv', ['plot_EoS_with_data', 'tests/data_spcfw.dat', 'test_logs/delta_EoS/spcfw_spce/delta-EoS.npz', '-o', 'test_logs/delta_EoS/spcfw_spce'])
+        fast_water_EoS.cli.plot_EoS_with_data.main()
 
 
 def test_delta_EoS_for_ccsdt_against_gerg(monkeypatch):
@@ -47,5 +73,11 @@ def test_delta_EoS_for_ccsdt_against_gerg(monkeypatch):
     with monkeypatch.context() as m:
         m.setattr(sys, 'argv', ['build_delta_EoS', 'tests/data_ccsdt.dat', 'gerg', '-o', 'test_logs/delta_EoS/ccsdt_gerg'])
         fast_water_EoS.cli.build_delta_EoS.main()
+    with monkeypatch.context() as m:
+        m.setattr(sys, 'argv', ['suggest_new_state', 'tests/data_ccsdt.dat', 'test_logs/delta_EoS/ccsdt_gerg/delta-EoS.npz', '-o', 'test_logs/delta_EoS/ccsdt_gerg'])
+        fast_water_EoS.cli.suggest_new_state.main()
+    with monkeypatch.context() as m:
+        m.setattr(sys, 'argv', ['plot_EoS_with_data', 'tests/data_ccsdt.dat', 'test_logs/delta_EoS/ccsdt_gerg/delta-EoS.npz', '-o', 'test_logs/delta_EoS/ccsdt_gerg'])
+        fast_water_EoS.cli.plot_EoS_with_data.main()
 
 

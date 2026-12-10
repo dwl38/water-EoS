@@ -71,6 +71,9 @@ Additionally, the following scripts are also available from the command line:
 ## Changelog
 
 ```
+v0.5.1: `suggest_new_state`, `plot_EoS_with_data`, and `build_delta_EoS` now
+accept DeltaFreeEnergySurface files
+
 v0.5.0: Implementation of DeltaFreeEnergySurface and `build_delta_EoS`
 
 v0.4.1: Implementation of ObservableSurface and IAPWSViscosity

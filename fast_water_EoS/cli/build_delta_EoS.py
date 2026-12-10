@@ -148,7 +148,17 @@ def main() -> None:
     elif args.baseline_EoS == 'gerg':
         baseline_fes = FreeEnergySurface('gerg')
     else:
-        baseline_fes = FreeEnergySurface()
+        if not Path(args.baseline_EoS).is_file():
+            raise RuntimeError(f'File "{args.baseline_EoS}" not found.')
+        loaded = np.load(args.baseline_EoS)
+        if ('V_ref' not in loaded) or ('T_ref' not in loaded):
+            raise RuntimeError(f'File "{args.baseline_EoS}" is not a valid '
+                               'FreeEnergySurface!')
+        if 'method' in loaded:
+            baseline_fes = FreeEnergySurface()
+        else:
+            baseline_fes = DeltaFreeEnergySurface()
+        loaded.close()
         baseline_fes.load_from_file(args.baseline_EoS)
 
     fes = DeltaFreeEnergySurface(baseline_fes)

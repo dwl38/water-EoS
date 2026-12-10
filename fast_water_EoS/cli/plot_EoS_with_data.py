@@ -24,6 +24,7 @@ from pathlib import Path
 from fast_water_EoS.io import read_file
 from fast_water_EoS.misc import elapsed_time, SI_prefix
 from fast_water_EoS.free_energy_surface import FreeEnergySurface
+from fast_water_EoS.delta_free_energy_surface import DeltaFreeEnergySurface
 from fast_water_EoS.constants import (
     WATER_MASS_DENSITY_CONVERSION,
     AMBIENT_VOLUME,
@@ -87,8 +88,6 @@ def main() -> None:
 
     if not Path(args.input_file).is_file():
         raise RuntimeError(f'File "{args.input_file}" not found.')
-    if not Path(args.EoS_file).is_file():
-        raise RuntimeError(f'File "{args.EoS_file}" not found.')
     
     output_dir = Path(args.output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -123,8 +122,23 @@ def main() -> None:
     density_range = [np.min(rho_obs), np.max(rho_obs)]
     temp_range = [np.min(T_obs), np.max(T_obs)]
 
-    fes = FreeEnergySurface()
-    fes.load_from_file(args.EoS_file)
+    if args.EoS_file == 'iapws':
+        fes = FreeEnergySurface('iapws')
+    elif args.EoS_file == 'gerg':
+        fes = FreeEnergySurface('gerg')
+    else:
+        if not Path(args.EoS_file).is_file():
+            raise RuntimeError(f'File "{args.EoS_file}" not found.')
+        loaded = np.load(args.EoS_file)
+        if ('V_ref' not in loaded) or ('T_ref' not in loaded):
+            raise RuntimeError(f'File "{args.EoS_file}" is not a valid '
+                               'FreeEnergySurface!')
+        if 'method' in loaded:
+            fes = FreeEnergySurface()
+        else:
+            fes = DeltaFreeEnergySurface()
+        loaded.close()
+        fes.load_from_file(args.EoS_file)
 
     #-------------------------------------------------------------------------
     # Plot internal energy surface
