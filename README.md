@@ -11,7 +11,7 @@ pip install ./water-EoS
 
 Once installed, the package can be used to build a liquid water Equation of State from the command line:
 ```
-build_equation_of_state <input_file> [-o <output_dir>]
+build_equation_of_state <input_file> [-o <output_dir>] [--baseline <baseline_EoS>]
 ```
 
 where the input file should contain the following thermodynamic data:
@@ -66,12 +66,11 @@ Additionally, the following scripts are also available from the command line:
 
 - `plot_EoS_with_data` recreates similar plots as the `build_equation_of_state` script, but using data-rescaled bounds (rather than fixed presets) for better comparison.
 
-- `build_delta_EoS` behaves similarly to `build_equation_of_state`, but creates a DeltaFreeEnergySurface from a provided baseline model instead. This models the resulting Equation of State as a perturbative free energy difference from the reference baseline model, which may be useful in data-sparse contexts.
-
 ## Changelog
 
 ```
-v0.5.2: [BREAKING CHANGE] New standardization of EoS files
+v0.5.2: [BREAKING CHANGE] New standardization of EoS files, and merged
+`build_delta_EoS` into a new optional parameter for `build_equation_of_state`
 
 v0.5.1: `suggest_new_state`, `plot_EoS_with_data`, and `build_delta_EoS` now
 accept DeltaFreeEnergySurface files

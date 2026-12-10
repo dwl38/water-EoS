@@ -197,9 +197,23 @@ def main() -> None:
             T_obs <= _TEMP_RANGE[1],
         ),
     )
-    fes = FreeEnergySurface()
+
+    if args.baseline_EoS is None:
+        fes = FreeEnergySurface()
+        fes_file_name = 'EoS.npz'
+    else:
+        if args.baseline_EoS == 'iapws':
+            baseline_fes = FreeEnergySurface('iapws')
+        elif args.baseline_EoS == 'gerg':
+            baseline_fes = FreeEnergySurface('gerg')
+        else:
+            baseline_fes = read_EoS_file(args.baseline_EoS)
+        fes = DeltaFreeEnergySurface(baseline_fes)
+        fes_file_name = 'delta-EoS.npz'
+
+
     fes.fit_to_data(*data)
-    fes.save_to_file(output_dir / 'EoS.npz')
+    fes.save_to_file(output_dir / fes_file_name)
 
     print(f'Equation of state fitted in {elapsed_time(time_start_0)}.')
 
