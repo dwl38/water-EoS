@@ -21,10 +21,9 @@ import matplotlib.pyplot as plt
 from matplotlib.colors import AsinhNorm
 from pathlib import Path
 
-from fast_water_EoS.io import read_file
+from fast_water_EoS.io import read_thermo_data_file, read_EoS_file
 from fast_water_EoS.misc import elapsed_time, SI_prefix
 from fast_water_EoS.free_energy_surface import FreeEnergySurface
-from fast_water_EoS.delta_free_energy_surface import DeltaFreeEnergySurface
 from fast_water_EoS.constants import (
     WATER_MASS_DENSITY_CONVERSION,
     AMBIENT_VOLUME,
@@ -85,9 +84,6 @@ def main() -> None:
         help='output folder to save results and graphical outputs to',
     )
     args = parser.parse_args()
-
-    if not Path(args.input_file).is_file():
-        raise RuntimeError(f'File "{args.input_file}" not found.')
     
     output_dir = Path(args.output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -97,7 +93,7 @@ def main() -> None:
 
     time_start_0 = time.time()
 
-    data = read_file(args.input_file)
+    data = read_thermo_data_file(args.input_file)
     V_obs = data[0]
     T_obs = data[1]
     p_obs = data[2]
@@ -127,18 +123,7 @@ def main() -> None:
     elif args.EoS_file == 'gerg':
         fes = FreeEnergySurface('gerg')
     else:
-        if not Path(args.EoS_file).is_file():
-            raise RuntimeError(f'File "{args.EoS_file}" not found.')
-        loaded = np.load(args.EoS_file)
-        if ('V_ref' not in loaded) or ('T_ref' not in loaded):
-            raise RuntimeError(f'File "{args.EoS_file}" is not a valid '
-                               'FreeEnergySurface!')
-        if 'method' in loaded:
-            fes = FreeEnergySurface()
-        else:
-            fes = DeltaFreeEnergySurface()
-        loaded.close()
-        fes.load_from_file(args.EoS_file)
+        fes = read_EoS_file(args.EoS_file)
 
     #-------------------------------------------------------------------------
     # Plot internal energy surface

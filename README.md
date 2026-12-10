@@ -71,6 +71,8 @@ Additionally, the following scripts are also available from the command line:
 ## Changelog
 
 ```
+v0.5.2: [BREAKING CHANGE] New standardization of EoS files
+
 v0.5.1: `suggest_new_state`, `plot_EoS_with_data`, and `build_delta_EoS` now
 accept DeltaFreeEnergySurface files
 

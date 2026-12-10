@@ -8,7 +8,7 @@ import numpy as np
 from scipy.spatial import Delaunay, QhullError
 from .func import FITTING_TAGS
 from .func.bspline import BSpline
-from .misc import broadcast_and_flatten
+from .misc import broadcast_and_flatten, geom_mean
 
 
 class ObservableSurface:
@@ -96,9 +96,7 @@ class ObservableSurface:
                 self._committee.append(self.f.get_bootstrap_model(rng))
             self._unc_multiplier = 1.0
             unc_ratios = obs_err / self.unc(V, T)
-            self._unc_multiplier = max(
-                float(np.exp(np.mean(np.log(unc_ratios)))), 1.0,
-            )
+            self._unc_multiplier = max(geom_mean(unc_ratios), 1.0)
         else:
             self._committee = None
             self._unc_multiplier = 1.0
@@ -108,6 +106,7 @@ class ObservableSurface:
         """Returns the internal representation parameters, such that the full
         state of the model can be restored using `load_params(...)`."""
         params = {
+            prefix + 'object_type': 'ObservableSurface',
             prefix + 'N_models': int(self._N_models),
             prefix + 'V_ref': float(self._V_ref),
             prefix + 'T_ref': float(self._T_ref),
@@ -154,7 +153,13 @@ class ObservableSurface:
         file : file-like object, string, or pathlib.Path
             The file to load from.
         """
-        self.load_params(np.load(file))
+        loaded = np.load(file)
+        if 'object_type' not in loaded:
+            raise IOError('Invalid file!')
+        elif loaded['object_type'] != 'ObservableSurface':
+            raise IOError('Wrong file type!')
+        self.load_params(loaded)
+        loaded.close()
 
 
     def save_to_file(self, file):

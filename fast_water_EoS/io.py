@@ -2,6 +2,9 @@ import yaml
 import json
 import numpy as np
 from pathlib import Path
+from .free_energy_surface import FreeEnergySurface
+from .delta_free_energy_surface import DeltaFreeEnergySurface
+from .observable_surface import ObservableSurface
 
 
 _MANDATORY_FIELDS = ['V', 'T', 'p', 'p_err', 'U', 'U_err']
@@ -9,7 +12,7 @@ _OPTIONAL_FIELDS = ['Cv', 'Cv_err', 'gamma', 'gamma_err']
 _ALL_FIELDS = _MANDATORY_FIELDS + _OPTIONAL_FIELDS
 
 
-def read_file(file):
+def read_thermo_data_file(file):
     """Reads a file, presumably containing thermodynamic data from NVT
     simulations.
 
@@ -141,4 +144,37 @@ def read_file(file):
     else:
         raise IOError(f'File format "{extension}" not recognized!')
 
-    
+
+def read_EoS_file(file) -> (FreeEnergySurface | DeltaFreeEnergySurface
+                            | ObservableSurface):
+    """Reads a file, presumably containing an Equation of State model.
+
+    Parameters
+    ----------
+    file : str or pathlib.Path
+        The file to read from.
+
+    Returns
+    -------
+    fes : FreeEnergySurface or DeltaFreeEnergySurface or ObservableSurface
+        The Equation of State model.
+    """
+    fp = Path(file)
+    if not fp.is_file():
+        raise IOError(f'{file} not found!')
+    loaded = np.load(file)
+    if 'object_type' not in loaded:
+        raise IOError('Invalid file!')
+    object_type = str(loaded['object_type'])
+    loaded.close()
+    if object_type == 'FreeEnergySurface':
+        fes = FreeEnergySurface()
+    elif object_type == 'DeltaFreeEnergySurface':
+        fes = DeltaFreeEnergySurface()
+    elif object_type == 'ObservableSurface':
+        fes = ObservableSurface()
+    else:
+        raise IOError('Unrecognized file type!')
+    fes.load_from_file(file)
+    return fes
+

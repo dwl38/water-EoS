@@ -42,7 +42,7 @@ def test_iapws_visc(logging_dir: Path):
     fig, ax = plt.subplots(3, 2)
     fig.set_size_inches(12.0, 12.0)
 
-    def render_plot(i, mu_plot, title):
+    def render_plot(i, mu_plot, title, V_test=None, T_test=None, mu_test=None):
         row = (i + 1) // 2
         col = (i + 1) % 2
         idx = np.isfinite(mu_plot)
@@ -52,6 +52,11 @@ def test_iapws_visc(logging_dir: Path):
         )
         cbar = fig.colorbar(art, ax=ax[row][col])
         cbar.set_label(r'$\mu(T,\rho)\;[\text{mPa}\cdot\text{s}]$')
+        if mu_test is not None:
+            ax[row][col].scatter(
+                T_test, WATER_MASS_DENSITY_CONVERSION / V_test,
+                c=mu_test, ec='w', cmap='viridis', vmin=mu_min, vmax=mu_max,
+            )
         ax[row][col].set_xlim(*_TEMP_RANGE)
         ax[row][col].set_ylim(*_DENSITY_RANGE)
         ax[row][col].set_xlabel(r'$T\;[\text{K}]$')
@@ -61,7 +66,7 @@ def test_iapws_visc(logging_dir: Path):
     render_plot(-1, mu_ref, 'Ref. function (IAPWS viscosity)')
 
     rng = np.random.default_rng()
-    for i, N_FIT_POINTS in enumerate([100, 200, 300, 400, 500]):
+    for i, N_FIT_POINTS in enumerate([50, 100, 200, 300, 400]):
 
         log_file.write(f'Testing fit on {N_FIT_POINTS} points...\n')
         time_start_1 = time.time()
@@ -77,7 +82,7 @@ def test_iapws_visc(logging_dir: Path):
         time_start_2 = time.time()
 
         mu_plot = model(V_plot, T_plot)
-        render_plot(i, mu_plot, f'Fit on {N_FIT_POINTS} points')
+        render_plot(i, mu_plot, f'Fit on {N_FIT_POINTS} points', V_test, T_test, mu_test)
         log_file.write(f'    Plotted in {elapsed_time(time_start_2)}.\n')
         time_start_2 = time.time()
 

@@ -172,6 +172,7 @@ class DeltaFreeEnergySurface:
 
     def get_params(self, prefix=''):
         params = {
+            prefix + 'object_type': 'DeltaFreeEnergySurface',
             prefix + 'N_models': int(self._N_models),
             prefix + 'V_ref': float(self._V_ref),
             prefix + 'T_ref': float(self._T_ref),
@@ -199,12 +200,22 @@ class DeltaFreeEnergySurface:
         if (prefix + 'f_px') in params:
             self.f = BSpline()
             self.f.load_params(params, prefix + 'f_')
-        self._baseline = FreeEnergySurface()
+        if params[prefix + 'baseline_object_type'] == 'FreeEnergySurface':
+            self._baseline = FreeEnergySurface()
+        elif (params[prefix + 'baseline_object_type']
+              == 'DeltaFreeEnergySurface'):
+            self._baseline = DeltaFreeEnergySurface()
         self._baseline.load_params(params, prefix + 'baseline_')
 
 
     def load_from_file(self, file):
-        self.load_params(np.load(file))
+        loaded = np.load(file)
+        if 'object_type' not in loaded:
+            raise IOError('Invalid file!')
+        elif loaded['object_type'] != 'DeltaFreeEnergySurface':
+            raise IOError('Wrong file type!')
+        self.load_params(loaded)
+        loaded.close()
 
 
     def save_to_file(self, file):

@@ -34,7 +34,7 @@ import matplotlib.pyplot as plt
 from matplotlib.colors import AsinhNorm
 from pathlib import Path
 
-from fast_water_EoS.io import read_file
+from fast_water_EoS.io import read_thermo_data_file, read_EoS_file
 from fast_water_EoS.misc import elapsed_time, SI_prefix
 from fast_water_EoS.free_energy_surface import FreeEnergySurface
 from fast_water_EoS.delta_free_energy_surface import DeltaFreeEnergySurface
@@ -89,12 +89,6 @@ def main() -> None:
         help='output folder to save results and graphical outputs to',
     )
     args = parser.parse_args()
-
-    if not Path(args.input_file).is_file():
-        raise RuntimeError(f'File "{args.input_file}" not found.')
-    if ((args.baseline_EoS not in ('iapws', 'gerg'))
-        and (not Path(args.baseline_EoS).is_file())):
-        raise RuntimeError(f'File "{args.baseline_EoS}" not found.')
     
     output_dir = Path(args.output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -104,7 +98,7 @@ def main() -> None:
 
     time_start_0 = time.time()
 
-    data = read_file(args.input_file)
+    data = read_thermo_data_file(args.input_file)
     V_obs = data[0]
     T_obs = data[1]
     p_obs = data[2]
@@ -148,18 +142,7 @@ def main() -> None:
     elif args.baseline_EoS == 'gerg':
         baseline_fes = FreeEnergySurface('gerg')
     else:
-        if not Path(args.baseline_EoS).is_file():
-            raise RuntimeError(f'File "{args.baseline_EoS}" not found.')
-        loaded = np.load(args.baseline_EoS)
-        if ('V_ref' not in loaded) or ('T_ref' not in loaded):
-            raise RuntimeError(f'File "{args.baseline_EoS}" is not a valid '
-                               'FreeEnergySurface!')
-        if 'method' in loaded:
-            baseline_fes = FreeEnergySurface()
-        else:
-            baseline_fes = DeltaFreeEnergySurface()
-        loaded.close()
-        baseline_fes.load_from_file(args.baseline_EoS)
+        baseline_fes = read_EoS_file(args.baseline_EoS)
 
     fes = DeltaFreeEnergySurface(baseline_fes)
     fes.fit_to_data(*data)

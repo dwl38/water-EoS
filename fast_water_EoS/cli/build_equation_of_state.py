@@ -8,6 +8,7 @@ _PROG_DESC_HEADER = '''
  interpolation of thermodynamic properties at unseen state points. Use as:
 
  >    python build_equation_of_state.py <input_file> [-o <output_dir>]
+          [--baseline <baseline_EoS>]
 
  All plots will be saved to an output directory (specified by the -o option),
  which defaults to "EoS" within the parent directory that this program is
@@ -19,8 +20,7 @@ _PROG_DESC_HEADER = '''
  which is internally expressed in terms of a nondimensionalized function
  `F(V, T) = kB * T * f(x, y)` where `x` is the reduced density and `y` is the
  reduced inverse temperature. The nondimensionalized function `f(x, y)` is
- then fitted using cardinal B-splines, enabling fully flexible yet regularized
- local interpolation.
+ then fitted using a flexible, regularized, local interpolation method.
 
  The input file should contain the following thermodynamic data:
 
@@ -66,6 +66,23 @@ _PROG_DESC_HEADER = '''
     ndarrays of floats of the same shape. The fields "Cv", "Cv_err", "gamma",
     and "gamma_err" may optionally be present.
 
+ By default, the standard Equation of State model for `f(x, y)` is expressed
+ as a sum of two parts `f(x, y) = f₁(x, y) + f₂(x, y)`, with the first part
+ `f₁` being the rigid triatomic ideal gas contribution `ln x + 3 ln y`, and
+ the second part `f₂` being the flexible residual part which is fitted using
+ 4th-order regularized B-splines. This is encoded within the FreeEnergySurface
+ interface, and a copy of the object is saved to the "EoS.npz" file within the
+ output directory.
+
+ The optional --baseline parameter specifies that a different, possibly more
+ complex, baseline should be used for `f₁` instead. This baseline should be
+ specified either using the string literals "iapws" or "gerg", corresponding
+ to the IAPWS-95 and GERG-2008 wide-state experimentally-fitted reference
+ Equations of State respectively; or, it can be a path to a .npz file,
+ representing a pre-fitted FreeEnergySurface or DeltaFreeEnergySurface object
+ created using this script. The result is that this script will instead create
+ a DeltaFreeEnergySurface object, and save it to the "delta-EoS.npz" file.
+
 ==============================================================================
 '''
 
@@ -76,9 +93,10 @@ import matplotlib.pyplot as plt
 from matplotlib.colors import AsinhNorm
 from pathlib import Path
 
-from fast_water_EoS.io import read_file
+from fast_water_EoS.io import read_thermo_data_file, read_EoS_file
 from fast_water_EoS.misc import elapsed_time, SI_prefix
 from fast_water_EoS.free_energy_surface import FreeEnergySurface
+from fast_water_EoS.delta_free_energy_surface import DeltaFreeEnergySurface
 from fast_water_EoS.constants import (
     WATER_MASS_DENSITY_CONVERSION,
     PRESSURE_CONVERSION,
@@ -125,10 +143,13 @@ def main() -> None:
         dest='output_dir',
         help='output folder to save results and graphical outputs to',
     )
+    parser.add_argument(
+        '--baseline',
+        default=None,
+        dest='baseline_EoS',
+        help='baseline EoS to fit model against',
+    )
     args = parser.parse_args()
-
-    if not Path(args.input_file).is_file():
-        raise RuntimeError(f'File "{args.input_file}" not found.')
     
     output_dir = Path(args.output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -138,7 +159,7 @@ def main() -> None:
 
     time_start_0 = time.time()
 
-    data = read_file(args.input_file)
+    data = read_thermo_data_file(args.input_file)
     V_obs = data[0]
     T_obs = data[1]
     p_obs = data[2]

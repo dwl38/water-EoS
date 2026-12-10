@@ -175,6 +175,7 @@ class FreeEnergySurface:
 
     def get_params(self, prefix=''):
         params = {
+            prefix + 'object_type': 'FreeEnergySurface',
             prefix + 'method': str(self._method),
             prefix + 'dof': float(self._dof),
             prefix + 'N_models': int(self._N_models),
@@ -228,7 +229,13 @@ class FreeEnergySurface:
 
 
     def load_from_file(self, file):
-        self.load_params(np.load(file))
+        loaded = np.load(file)
+        if 'object_type' not in loaded:
+            raise IOError('Invalid file!')
+        elif loaded['object_type'] != 'FreeEnergySurface':
+            raise IOError('Wrong file type!')
+        self.load_params(loaded)
+        loaded.close()
 
 
     def save_to_file(self, file):

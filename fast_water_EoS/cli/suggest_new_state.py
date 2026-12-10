@@ -20,10 +20,8 @@ import argparse
 import numpy as np
 from pathlib import Path
 
-from fast_water_EoS.io import read_file
+from fast_water_EoS.io import read_thermo_data_file, read_EoS_file
 from fast_water_EoS.misc import elapsed_time
-from fast_water_EoS.free_energy_surface import FreeEnergySurface
-from fast_water_EoS.delta_free_energy_surface import DeltaFreeEnergySurface
 from fast_water_EoS.constants import PRESSURE_CONVERSION, K_B
 
 _SCAN_POINTS = 50
@@ -74,19 +72,10 @@ def main() -> None:
 
     time_start = time.time()
 
-    data = read_file(args.input_file)
+    data = read_thermo_data_file(args.input_file)
     V_obs, T_obs, *_ = data
-
-    loaded = np.load(args.EoS_file)
-    if ('V_ref' not in loaded) or ('T_ref' not in loaded):
-        raise RuntimeError(f'File "{args.EoS_file}" is not a valid '
-                           'FreeEnergySurface!')
-    if 'method' in loaded:
-        fes = FreeEnergySurface()
-    else:
-        fes = DeltaFreeEnergySurface()
-    loaded.close()
-    fes.load_from_file(args.EoS_file)
+    
+    fes = read_EoS_file(args.EoS_file)
 
     #-------------------------------------------------------------------------
     # Iteratively find maximum uncertainty
