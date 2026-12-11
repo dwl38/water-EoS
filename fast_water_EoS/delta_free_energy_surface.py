@@ -200,6 +200,15 @@ class DeltaFreeEnergySurface:
         if (prefix + 'f_px') in params:
             self.f = BSpline()
             self.f.load_params(params, prefix + 'f_')
+        else:
+            self.f = None
+        if (self.f is not None) and (self._N_models > 0):
+            rng = np.random.default_rng()
+            self._committee = list()
+            for _ in range(self._N_models):
+                self._committee.append(self.f.get_bootstrap_model(rng))
+        else:
+            self._committee = None
         if params[prefix + 'baseline_object_type'] == 'FreeEnergySurface':
             self._baseline = FreeEnergySurface()
         elif (params[prefix + 'baseline_object_type']

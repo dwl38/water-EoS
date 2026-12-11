@@ -69,6 +69,8 @@ Additionally, the following scripts are also available from the command line:
 ## Changelog
 
 ```
+v0.5.2a0: Bug fix
+
 v0.5.2: [BREAKING CHANGE] New standardization of EoS files, and merged
 `build_delta_EoS` into a new optional parameter for `build_equation_of_state`
 
