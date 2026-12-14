@@ -405,7 +405,7 @@ class DeltaFreeEnergySurface:
     def isothermal_bulk_modulus_unc(self, V, T):
         mask, x, y, V, T = self._mask_and_cast_to_xy(V, T)
         if self._committee is None:
-            return self._baseline.compressibility_unc(V, T)
+            return self._baseline.isothermal_bulk_modulus_unc(V, T)
         query = [
             (((2. * model.dfdx(x, y)) + (x * model.ddfdxx(x, y))) * x)
             for model in self._committee

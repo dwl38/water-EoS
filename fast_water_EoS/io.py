@@ -89,7 +89,7 @@ def read_thermo_data_file(file):
                 loaded = yaml.safe_load(stream)
         elif extension.lower() == '.json':
             with open(file, 'r') as stream:
-                loaded = json.load(stream.read())
+                loaded = json.load(stream)
         elif extension.lower() == '.npz':
             loaded = np.load(file)
 
