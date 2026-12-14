@@ -372,6 +372,27 @@ class DeltaFreeEnergySurface:
         ...
     
 
+    def isothermal_bulk_modulus(
+            self,
+            V: np.ndarray[_AnyShape, np.dtype[float]] | float,
+            T: np.ndarray[_AnyShape, np.dtype[float]] | float,
+        ) -> np.ndarray[_AnyShape, np.dtype[float]]:
+        """Returns the isothermal bulk modulus `K = -V(∂p/∂V)`, in units of
+        bar, at the specified volume and temperature."""
+        ...
+    
+
+    def isothermal_bulk_modulus_unc(
+            self,
+            V: np.ndarray[_AnyShape, np.dtype[float]] | float,
+            T: np.ndarray[_AnyShape, np.dtype[float]] | float,
+        ) -> np.ndarray[_AnyShape, np.dtype[float]]:
+        """Returns the uncertainty of the isothermal bulk modulus `K =
+        -V(∂p/∂V)`, in units of bar, at the specified volume and temperature.
+        """
+        ...
+    
+
     def isentropic_bulk_modulus(
             self,
             V: np.ndarray[_AnyShape, np.dtype[float]] | float,

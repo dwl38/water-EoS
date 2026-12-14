@@ -420,6 +420,26 @@ class FreeEnergySurface:
         return np.where(mask, np.abs(result), np.nan)
     
 
+    def isothermal_bulk_modulus(self, V, T):
+        mask, x, y, V, T = self._mask_and_cast_to_xy(V, T)
+        numer = ((2. * self.f.dfdx(x, y)) + (x * self.f.ddfdxx(x, y))) * x
+        result = (PRESSURE_CONVERSION * K_B * T * numer) / V
+        return np.where(mask, result, np.nan)
+
+
+    def isothermal_bulk_modulus_unc(self, V, T):
+        mask, x, y, V, T = self._mask_and_cast_to_xy(V, T)
+        if self._committee is None:
+            return np.zeros_like(x)
+        query = [
+            (((2. * model.dfdx(x, y)) + (x * model.ddfdxx(x, y))) * x)
+            for model in self._committee
+        ]
+        stdev = self._unc_multiplier * np.std(query, axis=0)
+        result = (PRESSURE_CONVERSION * K_B * T * stdev) / V
+        return np.where(mask, np.abs(result), np.nan)
+    
+
     def isentropic_bulk_modulus(self, V, T):
         mask, x, y, V, T = self._mask_and_cast_to_xy(V, T)
         part1 = ((2. * self.f.dfdx(x, y)) + (x * self.f.ddfdxx(x, y))) * x

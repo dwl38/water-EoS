@@ -329,31 +329,13 @@ class DeltaFreeEnergySurface:
     
 
     def compressibility(self, V, T):
-        mask, x, y, V, T = self._mask_and_cast_to_xy(V, T)
-        denom = ((2. * self.f.dfdx(x, y)) + (x * self.f.ddfdxx(x, y))) * x
-        delta_inv_part = PRESSURE_CONVERSION * K_B * T * denom / V
-        baseline_inv_part = 1.0 / self._baseline.compressibility(V, T)
-        total = 1.0 / (delta_inv_part + baseline_inv_part)
-        return np.where(mask, total, np.nan)
+        return 1.0 / self.isothermal_bulk_modulus(V, T)
 
 
     def compressibility_unc(self, V, T):
-        mask, x, y, V, T = self._mask_and_cast_to_xy(V, T)
-        if self._committee is None:
-            return self._baseline.compressibility_unc(V, T)
-        query = [
-            (((2. * model.dfdx(x, y)) + (x * model.ddfdxx(x, y))) * x)
-            for model in self._committee
-        ]
-        delta_inv_var = np.var(query, axis=0)
-        delta_inv_var *= (PRESSURE_CONVERSION * K_B * T / V)**2
-        baseline_nominal = self._baseline.compressibility(V, T)
-        baseline_err = self._baseline.compressibility_unc(V, T)
-        baseline_inv_var = (baseline_err**2) / (baseline_nominal**4)
-        total_inv_var = delta_inv_var + baseline_inv_var
-        total_nominal = self.compressibility(V, T)
-        total_err = (total_nominal**2) * np.sqrt(total_inv_var)
-        return np.where(mask, self._unc_multiplier * total_err, np.nan)
+        kappa_T = self.isothermal_bulk_modulus(V, T)
+        kappa_T_unc = self.isothermal_bulk_modulus_unc(V, T)
+        return kappa_T_unc / (kappa_T**2)
 
 
     def thermal_pressure_coefficient(self, V, T):
@@ -412,24 +394,47 @@ class DeltaFreeEnergySurface:
         return _sq_sum(cv_unc, part2_err)
     
 
+    def isothermal_bulk_modulus(self, V, T):
+        mask, x, y, V, T = self._mask_and_cast_to_xy(V, T)
+        numer = ((2. * self.f.dfdx(x, y)) + (x * self.f.ddfdxx(x, y))) * x
+        result = PRESSURE_CONVERSION * K_B * T * numer / V
+        total = result + self._baseline.isothermal_bulk_modulus(V, T)
+        return np.where(mask, total, np.nan)
+
+
+    def isothermal_bulk_modulus_unc(self, V, T):
+        mask, x, y, V, T = self._mask_and_cast_to_xy(V, T)
+        if self._committee is None:
+            return self._baseline.compressibility_unc(V, T)
+        query = [
+            (((2. * model.dfdx(x, y)) + (x * model.ddfdxx(x, y))) * x)
+            for model in self._committee
+        ]
+        result = PRESSURE_CONVERSION * K_B * T * np.std(query, axis=0) / V
+        total = _sq_sum(
+            result,
+            self._baseline.isothermal_bulk_modulus_unc(V, T),
+        )
+        return np.where(mask, self._unc_multiplier * total, np.nan)
+    
+
     def isentropic_bulk_modulus(self, V, T):
         cv = self.heat_capacity(V, T)
-        beta = self.compressibility(V, T)
+        kappa_T = self.isothermal_bulk_modulus(V, T)
         gamma = self.thermal_pressure_coefficient(V, T)
-        return ((1.0 / beta)
+        return (kappa_T
                 + (V * T * (gamma**2) / (cv * PRESSURE_CONVERSION)))
 
 
     def isentropic_bulk_modulus_unc(self, V, T):
         cv = self.heat_capacity(V, T)
         cv_unc = self.heat_capacity_unc(V, T)
-        beta = self.compressibility(V, T)
-        beta_unc = self.compressibility_unc(V, T)
+        kappa_T_unc = self.isothermal_bulk_modulus_unc(V, T)
         gamma = self.thermal_pressure_coefficient(V, T)
         gamma_unc = self.thermal_pressure_coefficient_unc(V, T)
         part2_err = _sq_sum(2.0 * gamma_unc, gamma * cv_unc / cv)
         part2_err *= V * T * gamma / (cv * PRESSURE_CONVERSION)
-        return _sq_sum(beta_unc / (beta**2), part2_err)
+        return _sq_sum(kappa_T_unc, part2_err)
     
 
     def volume_at_p(self, p, T, *, init_guess=None, tol=1.e-12,
