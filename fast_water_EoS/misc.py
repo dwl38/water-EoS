@@ -78,6 +78,11 @@ def geom_mean(x: np.ndarray) -> float:
     return float(np.exp(np.mean(np.log(np.abs(x)))))
 
 
+def harm_mean(x: np.ndarray) -> float:
+    """Returns the harmonic mean of the elements of `x`."""
+    return float(1.0 / np.nanmean(1.0 / x))
+
+
 def broadcast_and_flatten(*args):
     """Broadcasts all inputs against each other, flattens them into a 1D
     array, and casts them to float."""

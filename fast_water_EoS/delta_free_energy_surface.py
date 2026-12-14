@@ -5,7 +5,7 @@ from .func.bspline import BSpline
 from .free_energy_surface import FreeEnergySurface
 from .constants import (K_B, PRESSURE_CONVERSION, CRITICAL_VOLUME,
                         CRITICAL_TEMPERATURE)
-from .misc import broadcast_and_flatten, geom_mean
+from .misc import broadcast_and_flatten, geom_mean, harm_mean
 
 
 def _sq_sum(a, b):
@@ -48,8 +48,8 @@ class DeltaFreeEnergySurface:
         if np.any(np.isnan(V)) or np.any(np.isnan(T)):
             raise RuntimeError('Invalid (V, T) point found!')
 
-        self._V_ref = float(min(2.0 * np.min(V), 1.0 / np.mean(1.0 / V)))
-        self._T_ref = float(min(2.0 * np.min(T), 1.0 / np.mean(1.0 / T)))
+        self._V_ref = float(min(2.0 * np.min(V), harm_mean(V)))
+        self._T_ref = float(min(2.0 * np.min(T), harm_mean(T)))
 
         x = self._V_ref / V
         y = self._T_ref / T
