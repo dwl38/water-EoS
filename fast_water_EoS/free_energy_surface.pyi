@@ -6,7 +6,7 @@ thermodynamic state points.
 
 import numpy as np
 from typing import Any, Literal
-from numpy._typing import _AnyShape
+from ._typing import RealInput, Array1D
 
 
 class FreeEnergySurface:
@@ -86,16 +86,16 @@ class FreeEnergySurface:
 
     def fit_to_data(
             self,
-            V: np.ndarray[tuple[int], np.dtype[float]],
-            T: np.ndarray[tuple[int], np.dtype[float]],
-            p: np.ndarray[tuple[int], np.dtype[float]],
-            p_err: np.ndarray[tuple[int], np.dtype[float]],
-            U: np.ndarray[tuple[int], np.dtype[float]],
-            U_err: np.ndarray[tuple[int], np.dtype[float]],
-            Cv: np.ndarray[tuple[int], np.dtype[float]] = np.nan,
-            Cv_err: np.ndarray[tuple[int], np.dtype[float]] = np.nan,
-            gamma: np.ndarray[tuple[int], np.dtype[float]] = np.nan,
-            gamma_err: np.ndarray[tuple[int], np.dtype[float]] = np.nan,
+            V: RealInput,
+            T: RealInput,
+            p: RealInput,
+            p_err: RealInput,
+            U: RealInput,
+            U_err: RealInput,
+            Cv: RealInput = np.nan,
+            Cv_err: RealInput = np.nan,
+            gamma: RealInput = np.nan,
+            gamma_err: RealInput = np.nan,
         ) -> None:
         """Fits this free energy surface to a set of known values.
 
@@ -174,9 +174,9 @@ class FreeEnergySurface:
 
     def free_energy(
             self,
-            V: np.ndarray[_AnyShape, np.dtype[float]] | float,
-            T: np.ndarray[_AnyShape, np.dtype[float]] | float,
-        ) -> np.ndarray[_AnyShape, np.dtype[float]]:
+            V: RealInput,
+            T: RealInput,
+        ) -> Array1D:
         """Returns the free energy `F(V, T)`, in units of eV, at the specified
         volume and temperature.
         
@@ -188,9 +188,9 @@ class FreeEnergySurface:
 
     def free_energy_unc(
             self,
-            V: np.ndarray[_AnyShape, np.dtype[float]] | float,
-            T: np.ndarray[_AnyShape, np.dtype[float]] | float,
-        ) -> np.ndarray[_AnyShape, np.dtype[float]]:
+            V: RealInput,
+            T: RealInput,
+        ) -> Array1D:
         """Returns the uncertainty of the free energy `F(V, T)`, in units of
         eV, at the specified volume and temperature.
         
@@ -202,9 +202,9 @@ class FreeEnergySurface:
 
     def internal_energy(
             self,
-            V: np.ndarray[_AnyShape, np.dtype[float]] | float,
-            T: np.ndarray[_AnyShape, np.dtype[float]] | float,
-        ) -> np.ndarray[_AnyShape, np.dtype[float]]:
+            V: RealInput,
+            T: RealInput,
+        ) -> Array1D:
         """Returns the internal energy `U = F + TS`, in units of eV, at the
         specified volume and temperature."""
         ...
@@ -212,9 +212,9 @@ class FreeEnergySurface:
 
     def internal_energy_unc(
             self,
-            V: np.ndarray[_AnyShape, np.dtype[float]] | float,
-            T: np.ndarray[_AnyShape, np.dtype[float]] | float,
-        ) -> np.ndarray[_AnyShape, np.dtype[float]]:
+            V: RealInput,
+            T: RealInput,
+        ) -> Array1D:
         """Returns the uncertainty of the internal energy `U = F + TS`, in
         units of eV, at the specified volume and temperature."""
         ...
@@ -222,9 +222,9 @@ class FreeEnergySurface:
 
     def entropy(
             self,
-            V: np.ndarray[_AnyShape, np.dtype[float]] | float,
-            T: np.ndarray[_AnyShape, np.dtype[float]] | float,
-        ) -> np.ndarray[_AnyShape, np.dtype[float]]:
+            V: RealInput,
+            T: RealInput,
+        ) -> Array1D:
         """Returns the entropy `S = -∂F/∂T`, in units of eV/K, at the
         specified volume and temperature.
         
@@ -236,9 +236,9 @@ class FreeEnergySurface:
 
     def entropy_unc(
             self,
-            V: np.ndarray[_AnyShape, np.dtype[float]] | float,
-            T: np.ndarray[_AnyShape, np.dtype[float]] | float,
-        ) -> np.ndarray[_AnyShape, np.dtype[float]]:
+            V: RealInput,
+            T: RealInput,
+        ) -> Array1D:
         """Returns the uncertainty of the entropy `S = -∂F/∂T`, in units of
         eV/K, at the specified volume and temperature.
         
@@ -250,9 +250,9 @@ class FreeEnergySurface:
 
     def pressure(
             self,
-            V: np.ndarray[_AnyShape, np.dtype[float]] | float,
-            T: np.ndarray[_AnyShape, np.dtype[float]] | float,
-        ) -> np.ndarray[_AnyShape, np.dtype[float]]:
+            V: RealInput,
+            T: RealInput,
+        ) -> Array1D:
         """Returns the pressure `p = -∂F/∂V`, in units of bar, at the
         specified volume and temperature."""
         ...
@@ -260,9 +260,9 @@ class FreeEnergySurface:
 
     def pressure_unc(
             self,
-            V: np.ndarray[_AnyShape, np.dtype[float]] | float,
-            T: np.ndarray[_AnyShape, np.dtype[float]] | float,
-        ) -> np.ndarray[_AnyShape, np.dtype[float]]:
+            V: RealInput,
+            T: RealInput,
+        ) -> Array1D:
         """Returns the uncertainty of the pressure `p = -∂F/∂V`, in units of
         bar, at the specified volume and temperature."""
         ...
@@ -270,9 +270,9 @@ class FreeEnergySurface:
 
     def heat_capacity(
             self,
-            V: np.ndarray[_AnyShape, np.dtype[float]] | float,
-            T: np.ndarray[_AnyShape, np.dtype[float]] | float,
-        ) -> np.ndarray[_AnyShape, np.dtype[float]]:
+            V: RealInput,
+            T: RealInput,
+        ) -> Array1D:
         """Returns the isochoric heat capacity `C = ∂U/∂T`, in units of eV/K,
         at the specified volume and temperature."""
         ...
@@ -280,9 +280,9 @@ class FreeEnergySurface:
 
     def heat_capacity_unc(
             self,
-            V: np.ndarray[_AnyShape, np.dtype[float]] | float,
-            T: np.ndarray[_AnyShape, np.dtype[float]] | float,
-        ) -> np.ndarray[_AnyShape, np.dtype[float]]:
+            V: RealInput,
+            T: RealInput,
+        ) -> Array1D:
         """Returns the uncertainty of the isochoric heat capacity `C = ∂U/∂T`,
         in units of eV/K, at the specified volume and temperature."""
         ...
@@ -290,9 +290,9 @@ class FreeEnergySurface:
 
     def compressibility(
             self,
-            V: np.ndarray[_AnyShape, np.dtype[float]] | float,
-            T: np.ndarray[_AnyShape, np.dtype[float]] | float,
-        ) -> np.ndarray[_AnyShape, np.dtype[float]]:
+            V: RealInput,
+            T: RealInput,
+        ) -> Array1D:
         """Returns the isothermal compressibility `β = -(∂V/∂p) / V`, in units
         of bar⁻¹, at the specified volume and temperature."""
         ...
@@ -300,9 +300,9 @@ class FreeEnergySurface:
 
     def compressibility_unc(
             self,
-            V: np.ndarray[_AnyShape, np.dtype[float]] | float,
-            T: np.ndarray[_AnyShape, np.dtype[float]] | float,
-        ) -> np.ndarray[_AnyShape, np.dtype[float]]:
+            V: RealInput,
+            T: RealInput,
+        ) -> Array1D:
         """Returns the uncertainty of the isothermal compressibility `β =
         -(∂V/∂p) / V`, in units of bar⁻¹, at the specified volume and
         temperature."""
@@ -311,9 +311,9 @@ class FreeEnergySurface:
 
     def thermal_pressure_coefficient(
             self,
-            V: np.ndarray[_AnyShape, np.dtype[float]] | float,
-            T: np.ndarray[_AnyShape, np.dtype[float]] | float,
-        ) -> np.ndarray[_AnyShape, np.dtype[float]]:
+            V: RealInput,
+            T: RealInput,
+        ) -> Array1D:
         """Returns the isochoric thermal pressure coefficient `γ = ∂p/∂T`, in
         units of bar/K, at the specified volume and temperature."""
         ...
@@ -321,9 +321,9 @@ class FreeEnergySurface:
 
     def thermal_pressure_coefficient_unc(
             self,
-            V: np.ndarray[_AnyShape, np.dtype[float]] | float,
-            T: np.ndarray[_AnyShape, np.dtype[float]] | float,
-        ) -> np.ndarray[_AnyShape, np.dtype[float]]:
+            V: RealInput,
+            T: RealInput,
+        ) -> Array1D:
         """Returns the uncertainty of the isochoric thermal pressure
         coefficient `γ = ∂p/∂T`, in units of bar/K, at the specified volume
         and temperature."""
@@ -332,9 +332,9 @@ class FreeEnergySurface:
 
     def thermal_expansion_coefficient(
             self,
-            V: np.ndarray[_AnyShape, np.dtype[float]] | float,
-            T: np.ndarray[_AnyShape, np.dtype[float]] | float,
-        ) -> np.ndarray[_AnyShape, np.dtype[float]]:
+            V: RealInput,
+            T: RealInput,
+        ) -> Array1D:
         """Returns the isobaric thermal expansion coefficient `α = (∂V/∂T)
         / V`, in units of K⁻¹, at the specified volume and temperature."""
         ...
@@ -342,9 +342,9 @@ class FreeEnergySurface:
 
     def thermal_expansion_coefficient_unc(
             self,
-            V: np.ndarray[_AnyShape, np.dtype[float]] | float,
-            T: np.ndarray[_AnyShape, np.dtype[float]] | float,
-        ) -> np.ndarray[_AnyShape, np.dtype[float]]:
+            V: RealInput,
+            T: RealInput,
+        ) -> Array1D:
         """Returns the uncertainty of the isobaric thermal expansion
         coefficient `α = (∂V/∂T) / V`, in units of K⁻¹, at the specified
         volume and temperature."""
@@ -353,9 +353,9 @@ class FreeEnergySurface:
 
     def isobaric_heat_capacity(
             self,
-            V: np.ndarray[_AnyShape, np.dtype[float]] | float,
-            T: np.ndarray[_AnyShape, np.dtype[float]] | float,
-        ) -> np.ndarray[_AnyShape, np.dtype[float]]:
+            V: RealInput,
+            T: RealInput,
+        ) -> Array1D:
         """Returns the isobaric heat capacity, in units of eV/K, at the
         specified volume and temperature."""
         ...
@@ -363,9 +363,9 @@ class FreeEnergySurface:
 
     def isobaric_heat_capacity_unc(
             self,
-            V: np.ndarray[_AnyShape, np.dtype[float]] | float,
-            T: np.ndarray[_AnyShape, np.dtype[float]] | float,
-        ) -> np.ndarray[_AnyShape, np.dtype[float]]:
+            V: RealInput,
+            T: RealInput,
+        ) -> Array1D:
         """Returns the uncertainty of the isobaric heat capacity, in units of
         eV/K, at the specified volume and temperature."""
         ...
@@ -373,9 +373,9 @@ class FreeEnergySurface:
 
     def isothermal_bulk_modulus(
             self,
-            V: np.ndarray[_AnyShape, np.dtype[float]] | float,
-            T: np.ndarray[_AnyShape, np.dtype[float]] | float,
-        ) -> np.ndarray[_AnyShape, np.dtype[float]]:
+            V: RealInput,
+            T: RealInput,
+        ) -> Array1D:
         """Returns the isothermal bulk modulus `K = -V(∂p/∂V)`, in units of
         bar, at the specified volume and temperature."""
         ...
@@ -383,9 +383,9 @@ class FreeEnergySurface:
 
     def isothermal_bulk_modulus_unc(
             self,
-            V: np.ndarray[_AnyShape, np.dtype[float]] | float,
-            T: np.ndarray[_AnyShape, np.dtype[float]] | float,
-        ) -> np.ndarray[_AnyShape, np.dtype[float]]:
+            V: RealInput,
+            T: RealInput,
+        ) -> Array1D:
         """Returns the uncertainty of the isothermal bulk modulus `K =
         -V(∂p/∂V)`, in units of bar, at the specified volume and temperature.
         """
@@ -394,9 +394,9 @@ class FreeEnergySurface:
 
     def isentropic_bulk_modulus(
             self,
-            V: np.ndarray[_AnyShape, np.dtype[float]] | float,
-            T: np.ndarray[_AnyShape, np.dtype[float]] | float,
-        ) -> np.ndarray[_AnyShape, np.dtype[float]]:
+            V: RealInput,
+            T: RealInput,
+        ) -> Array1D:
         """Returns the isentropic bulk modulus `K = -V(∂p/∂V)`, in units of
         bar, at the specified volume and temperature."""
         ...
@@ -404,9 +404,9 @@ class FreeEnergySurface:
 
     def isentropic_bulk_modulus_unc(
             self,
-            V: np.ndarray[_AnyShape, np.dtype[float]] | float,
-            T: np.ndarray[_AnyShape, np.dtype[float]] | float,
-        ) -> np.ndarray[_AnyShape, np.dtype[float]]:
+            V: RealInput,
+            T: RealInput,
+        ) -> Array1D:
         """Returns the uncertainty of the isentropic bulk modulus `K =
         -V(∂p/∂V)`, in units of bar, at the specified volume and temperature.
         """

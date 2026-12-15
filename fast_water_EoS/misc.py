@@ -1,6 +1,5 @@
 import time
 import numpy as np
-from typing import Any
 
 def elapsed_time(time_start: float, time_end: float = None) -> str:
     """Given a start time measured by `time.time()`, this function measures
@@ -56,15 +55,6 @@ def SI_prefix(value: float, base_unit: str) -> str:
     elif sub_exponent == 1:
         return f'{prefactor:.1f} {_PREFIXES[super_exponent]}{base_unit}'
     return f'{round(prefactor)} {_PREFIXES[super_exponent]}{base_unit}'
-
-
-def castable(x: Any, t: type) -> bool:
-    """Checks if `x` can be safely cast to the desired type."""
-    try:
-        t(x)
-        return isinstance(t, type)
-    except:
-        return False
 
 
 def pos_divide(num: float, x: np.ndarray) -> np.ndarray:

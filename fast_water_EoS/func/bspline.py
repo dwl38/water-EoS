@@ -4,7 +4,8 @@ A 2D B-spline of arbitrary order.
 
 import numpy as np
 from . import FITTING_TAGS, solve_regularized_lstsq
-from ..misc import castable, pos_divide, broadcast_and_flatten
+from .._typing import castable
+from ..misc import pos_divide, broadcast_and_flatten
 
 
 def _generate_B(x, knots, p):

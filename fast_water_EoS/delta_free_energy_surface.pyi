@@ -5,7 +5,7 @@ temperature `T`, as a perturbative model above some known baseline.
 
 import numpy as np
 from typing import Any, Literal
-from numpy._typing import _AnyShape
+from ._typing import RealInput, Array1D
 from .free_energy_surface import FreeEnergySurface
 
 
@@ -147,9 +147,9 @@ class DeltaFreeEnergySurface:
 
     def free_energy(
             self,
-            V: np.ndarray[_AnyShape, np.dtype[float]] | float,
-            T: np.ndarray[_AnyShape, np.dtype[float]] | float,
-        ) -> np.ndarray[_AnyShape, np.dtype[float]]:
+            V: RealInput,
+            T: RealInput,
+        ) -> Array1D:
         """Returns the free energy `F(V, T)`, in units of eV, at the specified
         volume and temperature.
         
@@ -161,9 +161,9 @@ class DeltaFreeEnergySurface:
 
     def free_energy_unc(
             self,
-            V: np.ndarray[_AnyShape, np.dtype[float]] | float,
-            T: np.ndarray[_AnyShape, np.dtype[float]] | float,
-        ) -> np.ndarray[_AnyShape, np.dtype[float]]:
+            V: RealInput,
+            T: RealInput,
+        ) -> Array1D:
         """Returns the uncertainty of the free energy `F(V, T)`, in units of
         eV, at the specified volume and temperature.
         
@@ -175,9 +175,9 @@ class DeltaFreeEnergySurface:
 
     def internal_energy(
             self,
-            V: np.ndarray[_AnyShape, np.dtype[float]] | float,
-            T: np.ndarray[_AnyShape, np.dtype[float]] | float,
-        ) -> np.ndarray[_AnyShape, np.dtype[float]]:
+            V: RealInput,
+            T: RealInput,
+        ) -> Array1D:
         """Returns the internal energy `U = F + TS`, in units of eV, at the
         specified volume and temperature."""
         ...
@@ -185,9 +185,9 @@ class DeltaFreeEnergySurface:
 
     def internal_energy_unc(
             self,
-            V: np.ndarray[_AnyShape, np.dtype[float]] | float,
-            T: np.ndarray[_AnyShape, np.dtype[float]] | float,
-        ) -> np.ndarray[_AnyShape, np.dtype[float]]:
+            V: RealInput,
+            T: RealInput,
+        ) -> Array1D:
         """Returns the uncertainty of the internal energy `U = F + TS`, in
         units of eV, at the specified volume and temperature."""
         ...
@@ -195,9 +195,9 @@ class DeltaFreeEnergySurface:
 
     def entropy(
             self,
-            V: np.ndarray[_AnyShape, np.dtype[float]] | float,
-            T: np.ndarray[_AnyShape, np.dtype[float]] | float,
-        ) -> np.ndarray[_AnyShape, np.dtype[float]]:
+            V: RealInput,
+            T: RealInput,
+        ) -> Array1D:
         """Returns the entropy `S = -∂F/∂T`, in units of eV/K, at the
         specified volume and temperature.
         
@@ -209,9 +209,9 @@ class DeltaFreeEnergySurface:
 
     def entropy_unc(
             self,
-            V: np.ndarray[_AnyShape, np.dtype[float]] | float,
-            T: np.ndarray[_AnyShape, np.dtype[float]] | float,
-        ) -> np.ndarray[_AnyShape, np.dtype[float]]:
+            V: RealInput,
+            T: RealInput,
+        ) -> Array1D:
         """Returns the uncertainty of the entropy `S = -∂F/∂T`, in units of
         eV/K, at the specified volume and temperature.
         
@@ -223,9 +223,9 @@ class DeltaFreeEnergySurface:
 
     def pressure(
             self,
-            V: np.ndarray[_AnyShape, np.dtype[float]] | float,
-            T: np.ndarray[_AnyShape, np.dtype[float]] | float,
-        ) -> np.ndarray[_AnyShape, np.dtype[float]]:
+            V: RealInput,
+            T: RealInput,
+        ) -> Array1D:
         """Returns the pressure `p = -∂F/∂V`, in units of bar, at the
         specified volume and temperature."""
         ...
@@ -233,9 +233,9 @@ class DeltaFreeEnergySurface:
 
     def pressure_unc(
             self,
-            V: np.ndarray[_AnyShape, np.dtype[float]] | float,
-            T: np.ndarray[_AnyShape, np.dtype[float]] | float,
-        ) -> np.ndarray[_AnyShape, np.dtype[float]]:
+            V: RealInput,
+            T: RealInput,
+        ) -> Array1D:
         """Returns the uncertainty of the pressure `p = -∂F/∂V`, in units of
         bar, at the specified volume and temperature."""
         ...
@@ -243,9 +243,9 @@ class DeltaFreeEnergySurface:
 
     def heat_capacity(
             self,
-            V: np.ndarray[_AnyShape, np.dtype[float]] | float,
-            T: np.ndarray[_AnyShape, np.dtype[float]] | float,
-        ) -> np.ndarray[_AnyShape, np.dtype[float]]:
+            V: RealInput,
+            T: RealInput,
+        ) -> Array1D:
         """Returns the isochoric heat capacity `C = ∂U/∂T`, in units of eV/K,
         at the specified volume and temperature."""
         ...
@@ -253,9 +253,9 @@ class DeltaFreeEnergySurface:
 
     def heat_capacity_unc(
             self,
-            V: np.ndarray[_AnyShape, np.dtype[float]] | float,
-            T: np.ndarray[_AnyShape, np.dtype[float]] | float,
-        ) -> np.ndarray[_AnyShape, np.dtype[float]]:
+            V: RealInput,
+            T: RealInput,
+        ) -> Array1D:
         """Returns the uncertainty of the isochoric heat capacity `C = ∂U/∂T`,
         in units of eV/K, at the specified volume and temperature."""
         ...
@@ -263,9 +263,9 @@ class DeltaFreeEnergySurface:
 
     def compressibility(
             self,
-            V: np.ndarray[_AnyShape, np.dtype[float]] | float,
-            T: np.ndarray[_AnyShape, np.dtype[float]] | float,
-        ) -> np.ndarray[_AnyShape, np.dtype[float]]:
+            V: RealInput,
+            T: RealInput,
+        ) -> Array1D:
         """Returns the isothermal compressibility `β = -(∂V/∂p) / V`, in units
         of bar⁻¹, at the specified volume and temperature."""
         ...
@@ -273,9 +273,9 @@ class DeltaFreeEnergySurface:
 
     def compressibility_unc(
             self,
-            V: np.ndarray[_AnyShape, np.dtype[float]] | float,
-            T: np.ndarray[_AnyShape, np.dtype[float]] | float,
-        ) -> np.ndarray[_AnyShape, np.dtype[float]]:
+            V: RealInput,
+            T: RealInput,
+        ) -> Array1D:
         """Returns the uncertainty of the isothermal compressibility `β =
         -(∂V/∂p) / V`, in units of bar⁻¹, at the specified volume and
         temperature."""
@@ -284,9 +284,9 @@ class DeltaFreeEnergySurface:
 
     def thermal_pressure_coefficient(
             self,
-            V: np.ndarray[_AnyShape, np.dtype[float]] | float,
-            T: np.ndarray[_AnyShape, np.dtype[float]] | float,
-        ) -> np.ndarray[_AnyShape, np.dtype[float]]:
+            V: RealInput,
+            T: RealInput,
+        ) -> Array1D:
         """Returns the isochoric thermal pressure coefficient `γ = ∂p/∂T`, in
         units of bar/K, at the specified volume and temperature."""
         ...
@@ -294,9 +294,9 @@ class DeltaFreeEnergySurface:
 
     def thermal_pressure_coefficient_unc(
             self,
-            V: np.ndarray[_AnyShape, np.dtype[float]] | float,
-            T: np.ndarray[_AnyShape, np.dtype[float]] | float,
-        ) -> np.ndarray[_AnyShape, np.dtype[float]]:
+            V: RealInput,
+            T: RealInput,
+        ) -> Array1D:
         """Returns the uncertainty of the isochoric thermal pressure
         coefficient `γ = ∂p/∂T`, in units of bar/K, at the specified volume
         and temperature."""
@@ -305,9 +305,9 @@ class DeltaFreeEnergySurface:
 
     def thermal_expansion_coefficient(
             self,
-            V: np.ndarray[_AnyShape, np.dtype[float]] | float,
-            T: np.ndarray[_AnyShape, np.dtype[float]] | float,
-        ) -> np.ndarray[_AnyShape, np.dtype[float]]:
+            V: RealInput,
+            T: RealInput,
+        ) -> Array1D:
         """Returns the isobaric thermal expansion coefficient `α = (∂V/∂T)
         / V`, in units of K⁻¹, at the specified volume and temperature."""
         ...
@@ -315,9 +315,9 @@ class DeltaFreeEnergySurface:
 
     def thermal_expansion_coefficient_unc(
             self,
-            V: np.ndarray[_AnyShape, np.dtype[float]] | float,
-            T: np.ndarray[_AnyShape, np.dtype[float]] | float,
-        ) -> np.ndarray[_AnyShape, np.dtype[float]]:
+            V: RealInput,
+            T: RealInput,
+        ) -> Array1D:
         """Returns the uncertainty of the isobaric thermal expansion
         coefficient `α = (∂V/∂T) / V`, in units of K⁻¹, at the specified
         volume and temperature.
@@ -340,9 +340,9 @@ class DeltaFreeEnergySurface:
 
     def isobaric_heat_capacity(
             self,
-            V: np.ndarray[_AnyShape, np.dtype[float]] | float,
-            T: np.ndarray[_AnyShape, np.dtype[float]] | float,
-        ) -> np.ndarray[_AnyShape, np.dtype[float]]:
+            V: RealInput,
+            T: RealInput,
+        ) -> Array1D:
         """Returns the isobaric heat capacity, in units of eV/K, at the
         specified volume and temperature."""
         ...
@@ -350,9 +350,9 @@ class DeltaFreeEnergySurface:
 
     def isobaric_heat_capacity_unc(
             self,
-            V: np.ndarray[_AnyShape, np.dtype[float]] | float,
-            T: np.ndarray[_AnyShape, np.dtype[float]] | float,
-        ) -> np.ndarray[_AnyShape, np.dtype[float]]:
+            V: RealInput,
+            T: RealInput,
+        ) -> Array1D:
         """Returns the uncertainty of the isobaric heat capacity, in units of
         eV/K, at the specified volume and temperature.
         
@@ -374,9 +374,9 @@ class DeltaFreeEnergySurface:
 
     def isothermal_bulk_modulus(
             self,
-            V: np.ndarray[_AnyShape, np.dtype[float]] | float,
-            T: np.ndarray[_AnyShape, np.dtype[float]] | float,
-        ) -> np.ndarray[_AnyShape, np.dtype[float]]:
+            V: RealInput,
+            T: RealInput,
+        ) -> Array1D:
         """Returns the isothermal bulk modulus `K = -V(∂p/∂V)`, in units of
         bar, at the specified volume and temperature."""
         ...
@@ -384,9 +384,9 @@ class DeltaFreeEnergySurface:
 
     def isothermal_bulk_modulus_unc(
             self,
-            V: np.ndarray[_AnyShape, np.dtype[float]] | float,
-            T: np.ndarray[_AnyShape, np.dtype[float]] | float,
-        ) -> np.ndarray[_AnyShape, np.dtype[float]]:
+            V: RealInput,
+            T: RealInput,
+        ) -> Array1D:
         """Returns the uncertainty of the isothermal bulk modulus `K =
         -V(∂p/∂V)`, in units of bar, at the specified volume and temperature.
         """
@@ -395,9 +395,9 @@ class DeltaFreeEnergySurface:
 
     def isentropic_bulk_modulus(
             self,
-            V: np.ndarray[_AnyShape, np.dtype[float]] | float,
-            T: np.ndarray[_AnyShape, np.dtype[float]] | float,
-        ) -> np.ndarray[_AnyShape, np.dtype[float]]:
+            V: RealInput,
+            T: RealInput,
+        ) -> Array1D:
         """Returns the isentropic bulk modulus `K = -V(∂p/∂V)`, in units of
         bar, at the specified volume and temperature."""
         ...
@@ -405,9 +405,9 @@ class DeltaFreeEnergySurface:
 
     def isentropic_bulk_modulus_unc(
             self,
-            V: np.ndarray[_AnyShape, np.dtype[float]] | float,
-            T: np.ndarray[_AnyShape, np.dtype[float]] | float,
-        ) -> np.ndarray[_AnyShape, np.dtype[float]]:
+            V: RealInput,
+            T: RealInput,
+        ) -> Array1D:
         """Returns the uncertainty of the isentropic bulk modulus `K =
         -V(∂p/∂V)`, in units of bar, at the specified volume and temperature.
         
