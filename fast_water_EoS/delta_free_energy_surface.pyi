@@ -59,16 +59,16 @@ class DeltaFreeEnergySurface:
 
     def fit_to_data(
             self,
-            V: np.ndarray[tuple[int], np.dtype[float]],
-            T: np.ndarray[tuple[int], np.dtype[float]],
-            p: np.ndarray[tuple[int], np.dtype[float]],
-            p_err: np.ndarray[tuple[int], np.dtype[float]],
-            U: np.ndarray[tuple[int], np.dtype[float]],
-            U_err: np.ndarray[tuple[int], np.dtype[float]],
-            Cv: np.ndarray[tuple[int], np.dtype[float]] = np.nan,
-            Cv_err: np.ndarray[tuple[int], np.dtype[float]] = np.nan,
-            gamma: np.ndarray[tuple[int], np.dtype[float]] = np.nan,
-            gamma_err: np.ndarray[tuple[int], np.dtype[float]] = np.nan,
+            V: RealInput,
+            T: RealInput,
+            p: RealInput,
+            p_err: RealInput,
+            U: RealInput,
+            U_err: RealInput,
+            Cv: RealInput = np.nan,
+            Cv_err: RealInput = np.nan,
+            gamma: RealInput = np.nan,
+            gamma_err: RealInput = np.nan,
         ) -> None:
         """Fits the "delta" free energy surface to a set of known values.
 

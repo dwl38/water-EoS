@@ -3,7 +3,8 @@ A 2D B-spline of arbitrary order.
 """
 
 import numpy as np
-from . import FITTING_TAGS, solve_regularized_lstsq
+from . import FITTING_TAGS
+from ._lstsq import solve_regularized_lstsq
 from .._typing import castable
 from ..misc import pos_divide, broadcast_and_flatten
 
