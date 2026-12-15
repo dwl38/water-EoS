@@ -69,6 +69,9 @@ Additionally, the following scripts are also available from the command line:
 ## Changelog
 
 ```
+v0.6.0: Major optimizations involving numba JIT kernels for fast B-spline
+evaluation, and improved type hinting
+
 v0.5.2a0: Bug fix
 
 v0.5.2: [BREAKING CHANGE] New standardization of EoS files, and merged
