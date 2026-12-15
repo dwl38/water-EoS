@@ -149,10 +149,9 @@ class DeltaFreeEnergySurface:
         self.f.fit(full_x, full_y, data, data_err, data_tags)
 
         if self._N_models > 0:
-            rng = np.random.default_rng()
-            self._committee = list()
-            for _ in range(self._N_models):
-                self._committee.append(self.f.get_bootstrap_model(rng))
+            self._committee = self.f.get_bootstrap_committee(
+                np.random.default_rng(), self._N_models,
+            )
             self._unc_multiplier = 1.0
             def _unc_ratio(obs_err, pred_err) -> float:
                 unc_ratios = obs_err / pred_err(V, T)
@@ -203,10 +202,9 @@ class DeltaFreeEnergySurface:
         else:
             self.f = None
         if (self.f is not None) and (self._N_models > 0):
-            rng = np.random.default_rng()
-            self._committee = list()
-            for _ in range(self._N_models):
-                self._committee.append(self.f.get_bootstrap_model(rng))
+            self._committee = self.f.get_bootstrap_committee(
+                np.random.default_rng(), self._N_models,
+            )
         else:
             self._committee = None
         if params[prefix + 'baseline_object_type'] == 'FreeEnergySurface':
@@ -253,8 +251,8 @@ class DeltaFreeEnergySurface:
         mask, x, y, V, T = self._mask_and_cast_to_xy(V, T)
         if self._committee is None:
             return self._baseline.free_energy_unc(V, T)
-        query = [model.f(x, y) for model in self._committee]
-        result = K_B * T * np.std(query, axis=0)
+        stdev = self._committee.std(x, y, [(0, 0),], lambda x, y, f: f)
+        result = K_B * T * stdev
         total = _sq_sum(result, self._baseline.free_energy_unc(V, T))
         return np.where(mask, self._unc_multiplier * total, np.nan)
         
@@ -270,15 +268,16 @@ class DeltaFreeEnergySurface:
         mask, x, y, V, T = self._mask_and_cast_to_xy(V, T)
         if self._committee is None:
             return self._baseline.internal_energy_unc(V, T)
-        query = [model.dfdy(x, y) for model in self._committee]
-        result = K_B * T * y * np.std(query, axis=0)
+        stdev = self._committee.std(x, y, [(0, 1),], lambda x, y, dfdy: dfdy)
+        result = K_B * T * y * stdev
         total = _sq_sum(result, self._baseline.internal_energy_unc(V, T))
         return np.where(mask, self._unc_multiplier * total, np.nan)
 
 
     def entropy(self, V, T):
         mask, x, y, V, T = self._mask_and_cast_to_xy(V, T)
-        result = K_B * ((y * self.f.dfdy(x, y)) - self.f.f(x, y))
+        f, dfdy = self.f.eval_derivs(x, y, [(0, 0), (0, 1)])
+        result = K_B * ((y * dfdy) - f)
         total = result + self._baseline.entropy(V, T)
         return np.where(mask, total, np.nan)
 
@@ -287,9 +286,10 @@ class DeltaFreeEnergySurface:
         mask, x, y, V, T = self._mask_and_cast_to_xy(V, T)
         if self._committee is None:
             return self._baseline.entropy_unc(V, T)
-        query = [((y * model.dfdy(x, y)) - model.f(x, y))
-                 for model in self._committee]
-        result = K_B * np.std(query, axis=0)
+        stdev = self._committee.std(
+            x, y, [(0, 0), (0, 1)], lambda x, y, f, dfdy: (y * dfdy) - f,
+        )
+        result = K_B * stdev
         total = _sq_sum(result, self._baseline.entropy_unc(V, T))
         return np.where(mask, self._unc_multiplier * total, np.nan)
     
@@ -305,8 +305,8 @@ class DeltaFreeEnergySurface:
         mask, x, y, V, T = self._mask_and_cast_to_xy(V, T)
         if self._committee is None:
             return self._baseline.pressure_unc(V, T)
-        query = [model.dfdx(x, y) for model in self._committee]
-        result = PRESSURE_CONVERSION * K_B * T * x * np.std(query, axis=0) / V
+        stdev = self._committee.std(x, y, [(1, 0),], lambda x, y, dfdx: dfdx)
+        result = PRESSURE_CONVERSION * K_B * T * x * stdev / V
         total = _sq_sum(result, self._baseline.pressure_unc(V, T))
         return np.where(mask, self._unc_multiplier * total, np.nan)
 
@@ -322,8 +322,9 @@ class DeltaFreeEnergySurface:
         mask, x, y, V, T = self._mask_and_cast_to_xy(V, T)
         if self._committee is None:
             return self._baseline.heat_capacity_unc(V, T)
-        query = [model.ddfdyy(x, y) for model in self._committee]
-        result = -K_B * (y**2) * np.std(query, axis=0)
+        stdev = self._committee.std(x, y, [(0, 2),],
+                                    lambda x, y, ddfdyy: ddfdyy)
+        result = -K_B * (y**2) * stdev
         total = _sq_sum(result, self._baseline.heat_capacity_unc(V, T))
         return np.where(mask, self._unc_multiplier * total, np.nan)
     
@@ -340,7 +341,8 @@ class DeltaFreeEnergySurface:
 
     def thermal_pressure_coefficient(self, V, T):
         mask, x, y, V, T = self._mask_and_cast_to_xy(V, T)
-        numer = x * (self.f.dfdx(x, y) - (y * self.f.ddfdxy(x, y)))
+        dfdx, ddfdxy = self.f.eval_derivs(x, y, [(1, 0), (1, 1)])
+        numer = x * (dfdx - (y * ddfdxy))
         result = PRESSURE_CONVERSION * K_B * numer / V
         total = result + self._baseline.thermal_pressure_coefficient(V, T)
         return np.where(mask, total, np.nan)
@@ -350,11 +352,11 @@ class DeltaFreeEnergySurface:
         mask, x, y, V, T = self._mask_and_cast_to_xy(V, T)
         if self._committee is None:
             return self._baseline.thermal_pressure_coefficient_unc(V, T)
-        query = [
-            (x * (model.dfdx(x, y) - (y * model.ddfdxy(x, y))))
-            for model in self._committee
-        ]
-        result = PRESSURE_CONVERSION * K_B * np.std(query, axis=0) / V
+        stdev = self._committee.std(
+            x, y, [(1, 0), (1, 1)],
+            lambda x, y, dfdx, ddfdxy: x * (dfdx - (y * ddfdxy)),
+        )
+        result = PRESSURE_CONVERSION * K_B * stdev / V
         total = _sq_sum(
             result,
             self._baseline.thermal_pressure_coefficient_unc(V, T),
@@ -396,7 +398,8 @@ class DeltaFreeEnergySurface:
 
     def isothermal_bulk_modulus(self, V, T):
         mask, x, y, V, T = self._mask_and_cast_to_xy(V, T)
-        numer = ((2. * self.f.dfdx(x, y)) + (x * self.f.ddfdxx(x, y))) * x
+        dfdx, ddfdxx = self.f.eval_derivs(x, y, [(1, 0), (2, 0)])
+        numer = ((2. * dfdx) + (x * ddfdxx)) * x
         result = PRESSURE_CONVERSION * K_B * T * numer / V
         total = result + self._baseline.isothermal_bulk_modulus(V, T)
         return np.where(mask, total, np.nan)
@@ -406,11 +409,11 @@ class DeltaFreeEnergySurface:
         mask, x, y, V, T = self._mask_and_cast_to_xy(V, T)
         if self._committee is None:
             return self._baseline.isothermal_bulk_modulus_unc(V, T)
-        query = [
-            (((2. * model.dfdx(x, y)) + (x * model.ddfdxx(x, y))) * x)
-            for model in self._committee
-        ]
-        result = PRESSURE_CONVERSION * K_B * T * np.std(query, axis=0) / V
+        stdev = self._committee.std(
+            x, y, [(1, 0), (2, 0)],
+            lambda x, y, dfdx, ddfdxx: ((2. * dfdx) + (x * ddfdxx)) * x,
+        )
+        result = PRESSURE_CONVERSION * K_B * T * stdev / V
         total = _sq_sum(
             result,
             self._baseline.isothermal_bulk_modulus_unc(V, T),

@@ -4,10 +4,11 @@ inverse reduced temperature.
 """
 
 import numpy as np
+from . import FixedFunc
 from ..misc import broadcast_and_flatten
 
 
-class IdealGas:
+class IdealGas(FixedFunc):
     """Represents the dimensionless free energy function `f(x, y)` for an
     ideal gas.
     
@@ -19,6 +20,7 @@ class IdealGas:
     """
 
     def __init__(self, dof: int | float = 3):
+        super().__init__()
         self._dof = float(dof)
 
 

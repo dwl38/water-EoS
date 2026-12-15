@@ -152,10 +152,9 @@ class FreeEnergySurface:
         self.f.fit(full_x, full_y, data, data_err, data_tags)
 
         if self._N_models > 0:
-            rng = np.random.default_rng()
-            self._committee = list()
-            for _ in range(self._N_models):
-                self._committee.append(self.f.get_bootstrap_model(rng))
+            self._committee = self.f.get_bootstrap_committee(
+                np.random.default_rng(), self._N_models,
+            )
             self._unc_multiplier = 1.0
             def _unc_ratio(obs_err, pred_err) -> float:
                 unc_ratios = obs_err / pred_err(V, T)
@@ -212,10 +211,9 @@ class FreeEnergySurface:
             else:
                 self.f = None
             if (self.f is not None) and (self._N_models > 0):
-                rng = np.random.default_rng()
-                self._committee = list()
-                for _ in range(self._N_models):
-                    self._committee.append(self.f.get_bootstrap_model(rng))
+                self._committee = self.f.get_bootstrap_committee(
+                    np.random.default_rng(), self._N_models,
+                )
             else:
                 self._committee = None
         elif self._method == 'iapws':
@@ -253,6 +251,12 @@ class FreeEnergySurface:
         return np.all(signed_dist < 1.0e-12, axis=1), x, y, V, T
 
 
+    def _committee_unc(self, x, y, derivs, func):
+        if self._committee is None:
+            return np.zeros_like(x)
+        return self._unc_multiplier * self._committee.std(x, y, derivs, func)
+
+
     def free_energy(self, V, T):
         mask, x, y, V, T = self._mask_and_cast_to_xy(V, T)
         result = (K_B * T * self.f.f(x, y)) + self._U_offset
@@ -261,10 +265,7 @@ class FreeEnergySurface:
 
     def free_energy_unc(self, V, T):
         mask, x, y, V, T = self._mask_and_cast_to_xy(V, T)
-        if self._committee is None:
-            return np.zeros_like(x)
-        query = [model.f(x, y) for model in self._committee]
-        stdev = self._unc_multiplier * np.std(query, axis=0)
+        stdev = self._committee_unc(x, y, [(0, 0),], lambda x, y, f: f)
         result = K_B * T * stdev
         return np.where(mask, np.abs(result), np.nan)
         
@@ -277,27 +278,23 @@ class FreeEnergySurface:
 
     def internal_energy_unc(self, V, T):
         mask, x, y, V, T = self._mask_and_cast_to_xy(V, T)
-        if self._committee is None:
-            return np.zeros_like(x)
-        query = [model.dfdy(x, y) for model in self._committee]
-        stdev = self._unc_multiplier * np.std(query, axis=0)
+        stdev = self._committee_unc(x, y, [(0, 1),], lambda x, y, dfdy: dfdy)
         result = K_B * T * y * stdev
         return np.where(mask, np.abs(result), np.nan)
 
 
     def entropy(self, V, T):
         mask, x, y, V, T = self._mask_and_cast_to_xy(V, T)
-        result = K_B * ((y * self.f.dfdy(x, y)) - self.f.f(x, y))
+        f, dfdy = self.f.eval_derivs(x, y, [(0, 0), (0, 1)])
+        result = K_B * ((y * dfdy) - f)
         return np.where(mask, result, np.nan)
 
 
     def entropy_unc(self, V, T):
         mask, x, y, V, T = self._mask_and_cast_to_xy(V, T)
-        if self._committee is None:
-            return np.zeros_like(x)
-        query = [((y * model.dfdy(x, y)) - model.f(x, y))
-                 for model in self._committee]
-        stdev = self._unc_multiplier * np.std(query, axis=0)
+        stdev = self._committee_unc(
+            x, y, [(0, 0), (0, 1)], lambda x, y, f, dfdy: (y * dfdy) - f,
+        )
         result = K_B * stdev
         return np.where(mask, np.abs(result), np.nan)
     
@@ -310,10 +307,7 @@ class FreeEnergySurface:
 
     def pressure_unc(self, V, T):
         mask, x, y, V, T = self._mask_and_cast_to_xy(V, T)
-        if self._committee is None:
-            return np.zeros_like(x)
-        query = [model.dfdx(x, y) for model in self._committee]
-        stdev = self._unc_multiplier * np.std(query, axis=0)
+        stdev = self._committee_unc(x, y, [(1, 0),], lambda x, y, dfdx: dfdx)
         result = PRESSURE_CONVERSION * K_B * T * x * stdev / V
         return np.where(mask, np.abs(result), np.nan)
 
@@ -326,141 +320,123 @@ class FreeEnergySurface:
 
     def heat_capacity_unc(self, V, T):
         mask, x, y, V, T = self._mask_and_cast_to_xy(V, T)
-        if self._committee is None:
-            return np.zeros_like(x)
-        query = [model.ddfdyy(x, y) for model in self._committee]
-        stdev = self._unc_multiplier * np.std(query, axis=0)
+        stdev = self._committee_unc(x, y, [(0, 2),],
+                                    lambda x, y, ddfdyy: ddfdyy)
         result = -K_B * (y**2) * stdev
         return np.where(mask, np.abs(result), np.nan)
     
 
     def compressibility(self, V, T):
         mask, x, y, V, T = self._mask_and_cast_to_xy(V, T)
-        denom = ((2. * self.f.dfdx(x, y)) + (x * self.f.ddfdxx(x, y))) * x
+        dfdx, ddfdxx = self.f.eval_derivs(x, y, [(1, 0), (2, 0)])
+        denom = ((2. * dfdx) + (x * ddfdxx)) * x
         result = V / (PRESSURE_CONVERSION * K_B * T * denom)
         return np.where(mask, result, np.nan)
 
 
     def compressibility_unc(self, V, T):
         mask, x, y, V, T = self._mask_and_cast_to_xy(V, T)
-        if self._committee is None:
-            return np.zeros_like(x)
-        query = [
-            (1. / (((2. * model.dfdx(x, y)) + (x * model.ddfdxx(x, y))) * x))
-            for model in self._committee
-        ]
-        stdev = self._unc_multiplier * np.std(query, axis=0)
+        def func(x, y, dfdx, ddfdxx):
+            return 1. / (((2. * dfdx) + (x * ddfdxx)) * x)
+        stdev = self._committee_unc(x, y, [(1, 0), (2, 0)], func)
         result = V * stdev / (PRESSURE_CONVERSION * K_B * T)
         return np.where(mask, np.abs(result), np.nan)
 
 
     def thermal_pressure_coefficient(self, V, T):
         mask, x, y, V, T = self._mask_and_cast_to_xy(V, T)
-        numer = x * (self.f.dfdx(x, y) - (y * self.f.ddfdxy(x, y)))
-        result = PRESSURE_CONVERSION * K_B * numer / V
+        dfdx, ddfdxy = self.f.eval_derivs(x, y, [(1, 0), (1, 1)])
+        result = PRESSURE_CONVERSION * K_B * x * (dfdx - (y * ddfdxy)) / V
         return np.where(mask, result, np.nan)
 
 
     def thermal_pressure_coefficient_unc(self, V, T):
         mask, x, y, V, T = self._mask_and_cast_to_xy(V, T)
-        if self._committee is None:
-            return np.zeros_like(x)
-        query = [
-            (x * (model.dfdx(x, y) - (y * model.ddfdxy(x, y))))
-            for model in self._committee
-        ]
-        stdev = self._unc_multiplier * np.std(query, axis=0)
+        stdev = self._committee_unc(
+            x, y, [(1, 0), (1, 1)],
+            lambda x, y, dfdx, ddfdxy: x * (dfdx - (y * ddfdxy)),
+        )
         result = PRESSURE_CONVERSION * K_B * stdev / V
         return np.where(mask, np.abs(result), np.nan)
 
 
     def thermal_expansion_coefficient(self, V, T):
         mask, x, y, V, T = self._mask_and_cast_to_xy(V, T)
-        numer = self.f.dfdx(x, y) - (y * self.f.ddfdxy(x, y))
-        denom = (2. * self.f.dfdx(x, y)) + (x * self.f.ddfdxx(x, y))
-        result = numer / (T * denom)
+        vals = self.f.eval_derivs(x, y, [(1, 0), (2, 0), (1, 1)])
+        dfdx, ddfdxx, ddfdxy = vals
+        result = (dfdx - (y * ddfdxy)) / (T * ((2. * dfdx) + (x * ddfdxx)))
         return np.where(mask, result, np.nan)
 
 
     def thermal_expansion_coefficient_unc(self, V, T):
         mask, x, y, V, T = self._mask_and_cast_to_xy(V, T)
-        if self._committee is None:
-            return np.zeros_like(x)
-        query = [
-            ((model.dfdx(x, y) - (y * model.ddfdxy(x, y)))
-             / ((2. * model.dfdx(x, y)) + (x * model.ddfdxx(x, y))))
-            for model in self._committee
-        ]
-        stdev = self._unc_multiplier * np.std(query, axis=0)
+        def func(x, y, dfdx, ddfdxx, ddfdxy):
+            return (dfdx - (y * ddfdxy)) / ((2. * dfdx) + (x * ddfdxx))
+        stdev = self._committee_unc(x, y, [(1, 0), (2, 0), (1, 1)], func)
         result = stdev / T
         return np.where(mask, np.abs(result), np.nan)
 
 
     def isobaric_heat_capacity(self, V, T):
         mask, x, y, V, T = self._mask_and_cast_to_xy(V, T)
-        part1 = (y**2) * self.f.ddfdyy(x, y)
-        numer = self.f.dfdx(x, y) - (y * self.f.ddfdxy(x, y))
-        denom = (2. * self.f.dfdx(x, y)) + (x * self.f.ddfdxx(x, y))
+        vals = self.f.eval_derivs(x, y, [(1, 0), (2, 0), (1, 1), (0, 2)])
+        dfdx, ddfdxx, ddfdxy, ddfdyy = vals
+        part1 = (y**2) * ddfdyy
+        numer = dfdx - (y * ddfdxy)
+        denom = (2. * dfdx) + (x * ddfdxx)
         result = K_B * ((x * (numer**2) / denom) - part1)
         return np.where(mask, result, np.nan)
 
 
     def isobaric_heat_capacity_unc(self, V, T):
         mask, x, y, V, T = self._mask_and_cast_to_xy(V, T)
-        if self._committee is None:
-            return np.zeros_like(x)
-        query = [
-            (((x * ((model.dfdx(x, y) - (y * model.ddfdxy(x, y)))**2))
-              / ((2. * model.dfdx(x, y)) + (x * model.ddfdxx(x, y))))
-             - ((y**2) * model.ddfdyy(x, y)))
-            for model in self._committee
-        ]
-        stdev = self._unc_multiplier * np.std(query, axis=0)
+        def func(x, y, dfdx, ddfdxx, ddfdxy, ddfdyy):
+            return (((x * ((dfdx - (y * ddfdxy))**2))
+                     / ((2. * dfdx) + (x * ddfdxx)))
+                    - ((y**2) * ddfdyy))
+        stdev = self._committee_unc(
+            x, y, [(1, 0), (2, 0), (1, 1), (0, 2)], func,
+        )
         result = K_B * stdev
         return np.where(mask, np.abs(result), np.nan)
     
 
     def isothermal_bulk_modulus(self, V, T):
         mask, x, y, V, T = self._mask_and_cast_to_xy(V, T)
-        numer = ((2. * self.f.dfdx(x, y)) + (x * self.f.ddfdxx(x, y))) * x
+        dfdx, ddfdxx = self.f.eval_derivs(x, y, [(1, 0), (2, 0)])
+        numer = ((2. * dfdx) + (x * ddfdxx)) * x
         result = (PRESSURE_CONVERSION * K_B * T * numer) / V
         return np.where(mask, result, np.nan)
 
 
     def isothermal_bulk_modulus_unc(self, V, T):
         mask, x, y, V, T = self._mask_and_cast_to_xy(V, T)
-        if self._committee is None:
-            return np.zeros_like(x)
-        query = [
-            (((2. * model.dfdx(x, y)) + (x * model.ddfdxx(x, y))) * x)
-            for model in self._committee
-        ]
-        stdev = self._unc_multiplier * np.std(query, axis=0)
+        stdev = self._committee_unc(
+            x, y, [(1, 0), (2, 0)],
+            lambda x, y, dfdx, ddfdxx: ((2. * dfdx) + (x * ddfdxx)) * x,
+        )
         result = (PRESSURE_CONVERSION * K_B * T * stdev) / V
         return np.where(mask, np.abs(result), np.nan)
     
 
     def isentropic_bulk_modulus(self, V, T):
         mask, x, y, V, T = self._mask_and_cast_to_xy(V, T)
-        part1 = ((2. * self.f.dfdx(x, y)) + (x * self.f.ddfdxx(x, y))) * x
-        numer = (self.f.dfdx(x, y) - (y * self.f.ddfdxy(x, y))) * x
-        denom = (y**2) * self.f.ddfdyy(x, y)
-        result = part1 - ((numer**2) / denom)
-        result = PRESSURE_CONVERSION * K_B * T * result / V
+        vals = self.f.eval_derivs(x, y, [(1, 0), (2, 0), (1, 1), (0, 2)])
+        dfdx, ddfdxx, ddfdxy, ddfdyy = vals
+        part1 = ((2. * dfdx) + (x * ddfdxx)) * x
+        part2 = (((dfdx - (y * ddfdxy)) * x)**2) / ((y**2) * ddfdyy)
+        result = PRESSURE_CONVERSION * K_B * T * (part1 - part2) / V
         return np.where(mask, result, np.nan)
 
 
     def isentropic_bulk_modulus_unc(self, V, T):
         mask, x, y, V, T = self._mask_and_cast_to_xy(V, T)
-        if self._committee is None:
-            return np.zeros_like(x)
-        query = [
-            ((((2. * model.dfdx(x, y)) + (x * model.ddfdxx(x, y))) * x)
-             - ((((model.dfdx(x, y) - (y * model.ddfdxy(x, y))) * x)**2)
-                / ((y**2) * model.ddfdyy(x, y))))
-            for model in self._committee
-        ]
-        stdev = self._unc_multiplier * np.std(query, axis=0)
+        def func(x, y, dfdx, ddfdxx, ddfdxy, ddfdyy):
+            return ((((2. * dfdx) + (x * ddfdxx)) * x)
+                    - ((((dfdx - (y * ddfdxy)) * x)**2) / ((y**2) * ddfdyy)))
+        stdev = self._committee_unc(
+            x, y, [(1, 0), (2, 0), (1, 1), (0, 2)], func,
+        )
         result = PRESSURE_CONVERSION * K_B * T * stdev / V
         return np.where(mask, np.abs(result), np.nan)
     
@@ -472,8 +448,9 @@ class FreeEnergySurface:
         y = self._T_ref / T
         max_value = 1. / abs(tol)
         for _ in range(max_iter):
-            numer = (x**2) * self.f.dfdx(x, y)
-            denom = (2. * self.f.dfdx(x, y)) + (x * self.f.ddfdxx(x, y))
+            dfdx, ddfdxx = self.f.eval_derivs(x, y, [(1, 0), (2, 0)])
+            numer = (x**2) * dfdx
+            denom = (2. * dfdx) + (x * ddfdxx)
             delta = ((numer - target) / (x * denom)).item()
             if abs(delta) > (0.3 * x):
                 x -= np.sign(delta) * 0.3 * x

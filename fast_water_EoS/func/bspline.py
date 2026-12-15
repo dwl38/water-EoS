@@ -3,9 +3,11 @@ A 2D B-spline of arbitrary order.
 """
 
 import numpy as np
-from . import FITTING_TAGS
+from . import FITTING_TAGS, ParameterizableFunc
 from ._lstsq import solve_regularized_lstsq
-from .._typing import castable
+from .bspline_ensemble import BSplineEnsemble
+from .._typing import (Array1D, Array2D, Array3D, Array4D, IntPair, castable,
+                       coerce_to_int_pair)
 from ..misc import pos_divide, broadcast_and_flatten
 
 
@@ -53,7 +55,12 @@ def _calc_deriv_integral(knots, p, k):
     return coeffs.T @ (B * wts) @ B.T @ coeffs
 
 
-class BSpline:
+def eval_tensor_spline(*args):
+    """Placeholder"""
+    return None
+
+
+class BSpline(ParameterizableFunc):
     """Represents a piecewise polynomial spline, spanning a rectangular
     domain.
 
@@ -83,23 +90,25 @@ class BSpline:
         if `coeffs_cov` is specified!
     """
 
+    _px: int
+    _py: int
+    _reg_orders: list[IntPair]
+    _xknots: Array1D | None
+    _yknots: Array1D | None
+    _coeffs: Array2D | None
+    _coeffs_cov: Array4D | None
+    _deriv_stacks: dict[tuple[IntPair, ...], Array4D]
+
     def __init__(
             self,
-            order: int | tuple[int, int] = 4,
-            reg_orders: list[tuple[int, int]] = None,
-            knots: tuple[np.ndarray, np.ndarray] = None,
-            coeffs: np.ndarray = None,
-            coeffs_cov: np.ndarray = None,
+            order: int | IntPair = 4,
+            reg_orders: list[IntPair] = None,
+            knots: tuple[Array1D, Array1D] = None,
+            coeffs: Array2D = None,
+            coeffs_cov: Array4D = None,
         ):
 
-        if castable(order, int):
-            self._px = int(order)
-            self._py = int(order)
-        elif castable(order, tuple):
-            self._px = int(order[0])
-            self._py = int(order[1])
-        else:
-            raise RuntimeError('Unknown input type for order')
+        self._px, self._py = coerce_to_int_pair(order)
         
         if reg_orders is None:
             self._reg_orders = [(self._px, 0), (0, self._py)]
@@ -148,93 +157,113 @@ class BSpline:
                 assert self._coeffs.shape == (nx, ny)
                 assert self._coeffs_cov.shape == (nx, ny, nx, ny)
 
+        self._deriv_stacks = dict()
 
-    def _diff_x(self, coeffs, p):
+
+    def _diff_x(self, coeffs: Array2D, p: int) -> Array2D:
         """Internal helper to generate coefficients after differentiating in
         the x-axis."""
-        padded = np.pad(coeffs, ((1, 1), (0, 0)))
-        den = self._xknots[p:] - self._xknots[:-p]
-        return (padded[1:,:] - padded[:-1,:]) * pos_divide(p, den)[:,None]
+        numer = np.diff(np.pad(coeffs, [(1, 1), (0, 0)]), axis=0)
+        denom = self._xknots[p:] - self._xknots[:-p]
+        return numer * pos_divide(p, denom)[:,None]
 
 
-    def _diff_y(self, coeffs, p):
+    def _diff_y(self, coeffs: Array2D, p: int) -> Array2D:
         """Internal helper to generate coefficients after differentiating in
         the y-axis."""
-        padded = np.pad(coeffs, ((0, 0), (1, 1)))
-        den = self._yknots[p:] - self._yknots[:-p]
-        return (padded[:,1:] - padded[:,:-1]) * pos_divide(p, den)[None,:]
+        numer = np.diff(np.pad(coeffs, [(0, 0), (1, 1)]), axis=1)
+        denom = self._yknots[p:] - self._yknots[:-p]
+        return numer * pos_divide(p, denom)[None,:]
+
+
+    def _diff_x_ensemble(self, coeffs: Array3D, p: int) -> Array3D:
+        """Version of `_diff_x(...)` for an ensemble of BSplines."""
+        numer = np.diff(np.pad(coeffs, [(1, 1), (0, 0), (0, 0)]), axis=0)
+        denom = self._xknots[p:] - self._xknots[:-p]
+        return numer * pos_divide(p, denom)[:,None,None]
+
+
+    def _diff_y_ensemble(self, coeffs: Array3D, p: int) -> Array3D:
+        """Version of `_diff_y(...)` for an ensemble of BSplines."""
+        numer = np.diff(np.pad(coeffs, [(0, 0), (1, 1), (0, 0)]), axis=1)
+        denom = self._yknots[p:] - self._yknots[:-p]
+        return numer * pos_divide(p, denom)[None,:,None]
+
+
+    def _make_deriv_coeff_stacks(
+            self, coeffs: Array3D, derivs: list[IntPair],
+        ) -> Array4D:
+        """Internal helper to contruct the array of shape `(N_derivs, nx',
+        ny', M)`, containing the coefficients of each of the partial
+        derivatives in `derivs`, given the original undifferentiated
+        coefficients of shape `(nx, ny, M)` for an ensemble of `M` many
+        BSplines. The output is zero-padded to a common shape."""
+        nx, ny, M = coeffs.shape
+        max_dx = max(dx for dx, _ in derivs)
+        max_dy = max(dy for _, dy in derivs)
+        stacks = np.zeros((len(derivs), nx + max_dx, ny + max_dy, M))
+        for k, (dx, dy) in enumerate(derivs):
+            if (dx > self._px) or (dy > self._py):
+                continue
+            c = coeffs
+            for j in range(dx):
+                c = self._diff_x_ensemble(c, self._px - j)
+            for j in range(dy):
+                c = self._diff_y_ensemble(c, self._py - j)
+            stacks[k,:c.shape[0],:c.shape[1],:] = c
+        return stacks
+
+
+    def _analytic_terms(self, x, y, derivs):
+        """Hook for subclasses which add a known analytic function."""
+        return np.zeros((len(derivs), x.shape[0]))
+
+
+    def _get_zero_offset(self, x, y, data_tags):
+        """Hook for subclasses which add a known analytic function."""
+        return 0.0
+
+
+    def eval_derivs(self, x, y, derivs=[(0, 0),]):
+        x, y = broadcast_and_flatten(x, y)
+        derivs = tuple((int(dx), int(dy)) for dx, dy in derivs)
+        if derivs not in self._deriv_stacks:
+            self._deriv_stacks[derivs] = self._make_deriv_coeff_stacks(
+                self._coeffs[:,:,None], derivs,
+            )
+        values = eval_tensor_spline(
+            x, y, self._xknots, self._yknots, self._px, self._py,
+            np.asarray(derivs, dtype=np.int64),
+            self._deriv_stacks[derivs],
+        )[:,:,0]
+        return values + self._analytic_terms(x, y, derivs)
 
 
     def f(self, x, y):
-        """Returns `f` at the given `(x, y)` points."""
-        x, y = broadcast_and_flatten(x, y)
-        x_basis = _generate_B(x, self._xknots, self._px)
-        y_basis = _generate_B(y, self._yknots, self._py)
-        return np.einsum('ij,i...,j...->...', self._coeffs, x_basis, y_basis)
+        return self.eval_derivs(x, y, [(0, 0),])[0]
 
 
     def dfdx(self, x, y):
-        """Returns `df/dx` at the given `(x, y)` points."""
-        x, y = broadcast_and_flatten(x, y)
-        if self._px < 1:
-            return np.zeros_like(x)
-        coeffs_dx = self._diff_x(self._coeffs, self._px)
-        x_basis = _generate_B(x, self._xknots, self._px - 1)
-        y_basis = _generate_B(y, self._yknots, self._py)
-        return np.einsum('ij,i...,j...->...', coeffs_dx, x_basis, y_basis)
+        return self.eval_derivs(x, y, [(1, 0),])[0]
 
 
     def dfdy(self, x, y):
-        """Returns `df/dy` at the given `(x, y)` points."""
-        x, y = broadcast_and_flatten(x, y)
-        if self._py < 1:
-            return np.zeros_like(x)
-        coeffs_dy = self._diff_y(self._coeffs, self._py)
-        x_basis = _generate_B(x, self._xknots, self._px)
-        y_basis = _generate_B(y, self._yknots, self._py - 1)
-        return np.einsum('ij,i...,j...->...', coeffs_dy, x_basis, y_basis)
+        return self.eval_derivs(x, y, [(0, 1),])[0]
 
 
     def ddfdxx(self, x, y):
-        """Returns `d²f/dx²` at the given `(x, y)` points."""
-        x, y = broadcast_and_flatten(x, y)
-        if self._px < 2:
-            return np.zeros_like(x)
-        coeffs_dx = self._diff_x(self._coeffs, self._px)
-        coeffs_dxx = self._diff_x(coeffs_dx, self._px - 1)
-        x_basis = _generate_B(x, self._xknots, self._px - 2)
-        y_basis = _generate_B(y, self._yknots, self._py)
-        return np.einsum('ij,i...,j...->...', coeffs_dxx, x_basis, y_basis)
+        return self.eval_derivs(x, y, [(2, 0),])[0]
     
 
     def ddfdxy(self, x, y):
-        """Returns `d²f/dxdy` at the given `(x, y)` points."""
-        x, y = broadcast_and_flatten(x, y)
-        if (self._px < 1) or (self._py < 1):
-            return np.zeros_like(x)
-        coeffs_dx = self._diff_x(self._coeffs, self._px)
-        coeffs_dxy = self._diff_y(coeffs_dx, self._py)
-        x_basis = _generate_B(x, self._xknots, self._px - 1)
-        y_basis = _generate_B(y, self._yknots, self._py - 1)
-        return np.einsum('ij,i...,j...->...', coeffs_dxy, x_basis, y_basis)
+        return self.eval_derivs(x, y, [(1, 1),])[0]
     
 
     def ddfdyy(self, x, y):
-        """Returns `d²f/dy²` at the given `(x, y)` points."""
-        x, y = broadcast_and_flatten(x, y)
-        if self._py < 2:
-            return np.zeros_like(x)
-        coeffs_dy = self._diff_y(self._coeffs, self._py)
-        coeffs_dyy = self._diff_y(coeffs_dy, self._py - 1)
-        x_basis = _generate_B(x, self._xknots, self._px)
-        y_basis = _generate_B(y, self._yknots, self._py - 2)
-        return np.einsum('ij,i...,j...->...', coeffs_dyy, x_basis, y_basis)
+        return self.eval_derivs(x, y, [(0, 2),])[0]
 
 
     def get_params(self, prefix=''):
-        """Returns the internal representation parameters as a dict, such that
-        the full state of the function can be restored using the
-        `load_params(...)` method."""
         params = {
             prefix + 'px': int(self._px),
             prefix + 'py': int(self._py),
@@ -249,9 +278,6 @@ class BSpline:
     
 
     def load_params(self, params, prefix=''):
-        """Loads the internal representation parameters from a dict, such that
-        the full state of the function can be restored from the dict returned
-        by the `get_params()` method."""
         self._px = int(params[prefix + 'px'])
         self._py = int(params[prefix + 'py'])
         self._reg_orders = [(int(c[0]), int(c[1]))
@@ -267,6 +293,7 @@ class BSpline:
             self._yknots = None
             self._coeffs = None
             self._coeffs_cov = None
+        self._deriv_stacks = dict()
 
 
     def _suggest_naive_knots(self, x, p):
@@ -493,37 +520,7 @@ class BSpline:
         self._xknots, self._yknots = best_knots
 
 
-    def fit(
-            self,
-            x: np.ndarray[tuple[int], np.dtype[float]],
-            y: np.ndarray[tuple[int], np.dtype[float]],
-            data: np.ndarray[tuple[int], np.dtype[float]],
-            data_err: np.ndarray[tuple[int], np.dtype[float]],
-            data_tags: np.ndarray[tuple[int], np.dtype[int]] = 0,
-            refine: bool = True,
-        ) -> None:
-        """Fits this function to a set of known values.
-
-        Parameters
-        ----------
-        x : array_like of floats of shape (N_data,)
-            x-coordinates of the input data.
-        y : array_like of floats of shape (N_data,)
-            y-coordinates of the input data.
-        data : array_like of floats of shape (N_data,)
-            Known values at the given data points to be fitted to.
-        data_err : array_like of floats of shape (N_data,)
-            Uncertainties of the given data points; assumed to be independent,
-            and numerically equal to the standard deviation. The least-squares
-            fitting problem is normalized using inverse variance weightage, so
-            it is important that `data_err` should contain realistic positive
-            values.
-        data_tags : array_like of int of shape (N_data,), optional
-            String tags denoting which type of data was provided in `data`.
-            Each tag must be one of the values in `_FITTING_TAGS`.
-        refine : bool, optional
-            Whether or not to perform iterative knot refinement.
-        """
+    def fit(self, x, y, data, data_err, data_tags=0):
         
         inputs = broadcast_and_flatten(x, y, data, data_err, data_tags)
         x, y, data, data_err, data_tags = inputs
@@ -545,11 +542,12 @@ class BSpline:
             and (self._px < 1) and (self._py < 1)):
             raise RuntimeError('Unable to fit to curvature data')
         
+        data = data - self._get_zero_offset(x, y, data_tags)
+        
         if self._xknots is None:
             self._xknots = self._suggest_naive_knots(x, self._px)
             self._yknots = self._suggest_naive_knots(y, self._py)
-            if refine:
-                self._refine_knots(x, y, data, data_err, data_tags)
+            self._refine_knots(x, y, data, data_err, data_tags)
 
         A_mat = self._get_fitting_matrix(x, y, data_tags)
         A_norm = A_mat / data_err[:,None]
@@ -563,15 +561,6 @@ class BSpline:
         M_mat = A_norm.T @ A_norm
         if Q_norm is not None:
             M_mat += (regularizer**2) * Q_norm
-
-        # Frequentist uncertainty
-        # M_inv = np.linalg.pinv(M_mat)
-        # fit_cov = chi_sq * (M_inv @ (A_norm.T @ A_norm) @ M_inv)
-
-        # Bayesian uncertainty
-        # fit_cov = np.linalg.pinv(M_mat)
-
-        # Bayesian uncertainty + jitter + forced symmetrization
         jitter = 1e-12 * np.trace(M_mat) / M_mat.shape[0]
         M_mat = 0.5 * (M_mat + M_mat.T)
         eigenvals, eigenvecs = np.linalg.eigh(M_mat)
@@ -583,6 +572,7 @@ class BSpline:
         ny = self._yknots.shape[0] - self._py - 1
         self._coeffs = best_fit.reshape((nx, ny))
         self._coeffs_cov = fit_cov.reshape((nx, ny, nx, ny))
+        self._deriv_stacks = dict()
 
     
     def get_bootstrap_model(self, rng: np.random.Generator):
@@ -599,5 +589,18 @@ class BSpline:
             coeffs=new_coeffs.reshape((nx, ny)),
             coeffs_cov=self._coeffs_cov,
         )
+
+
+    def get_bootstrap_committee(
+            self, rng: np.random.Generator, N_models: int,
+        ) -> BSplineEnsemble:
+        nx = self._xknots.shape[0] - self._px - 1
+        ny = self._yknots.shape[0] - self._py - 1
+        cov = self._coeffs_cov.reshape((nx*ny, nx*ny))
+        eigenvals, eigenvecs = np.linalg.eigh(0.5 * (cov + cov.T))
+        factor = eigenvecs * np.sqrt(np.maximum(eigenvals, 0.0))
+        z = rng.standard_normal((N_models, nx*ny))
+        draws = self._coeffs.reshape(nx*ny) + (z @ factor.T)
+        return BSplineEnsemble(self, draws.reshape((N_models, nx, ny)))
 
         

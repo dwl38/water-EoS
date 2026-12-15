@@ -13,6 +13,8 @@ type Array2D = np.ndarray[tuple[int, int], np.dtype[float]]
 type Array3D = np.ndarray[tuple[int, int, int], np.dtype[float]]
 type Array4D = np.ndarray[tuple[int, int, int, int], np.dtype[float]]
 
+type Array1DInts = np.ndarray[tuple[int], np.dtype[int]]
+
 type IntPair = tuple[int, int]
 
 

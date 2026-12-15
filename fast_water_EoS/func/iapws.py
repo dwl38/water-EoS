@@ -4,15 +4,17 @@ inverse reduced temperature.
 """
 
 import numpy as np
+from . import FixedFunc
 
 
-class IAPWS95:
+class IAPWS95(FixedFunc):
     """Represents the dimensionless free energy function `f(x, y)` from the
     IAPWS-95 equation of state for liquid water, in terms of the reduced
     density `x` and inverse reduced temperature `y`. The critical point is at
     `x = y = 1` by construction."""
 
     def __init__(self):
+        super().__init__()
         self._n01 = -8.3204464837497
         self._n02 =  6.6832105275932
         self._n03 =  3.00632
