@@ -4,7 +4,7 @@ An ensemble of 2D B-splines.
 
 import numpy as np
 from typing import Callable
-from .bspline import BSpline, eval_tensor_spline
+from ._bspline_kernels import eval_tensor_spline
 from .._typing import Array1D, Array2D, Array3D, RealInput, IntPair
 from ..misc import broadcast_and_flatten
 
@@ -15,7 +15,7 @@ class BSplineEnsemble:
 
     _TARGET_CHUNK_SIZE = 2_000_000
 
-    def __init__(self, template: BSpline, coeffs: Array3D):
+    def __init__(self, template, coeffs: Array3D):
         self._template = template
         self._coeffs = np.asarray(coeffs, dtype=float)
         self._stacks = dict()

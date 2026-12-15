@@ -4,29 +4,12 @@ A 2D B-spline of arbitrary order.
 
 import numpy as np
 from . import FITTING_TAGS, ParameterizableFunc
+from ._bspline_kernels import basis_dense, eval_tensor_spline
 from ._lstsq import solve_regularized_lstsq
 from .bspline_ensemble import BSplineEnsemble
 from .._typing import (Array1D, Array2D, Array3D, Array4D, IntPair, castable,
                        coerce_to_int_pair)
 from ..misc import pos_divide, broadcast_and_flatten
-
-
-def _generate_B(x, knots, p):
-    """Generates the table of order-`p` basis functions `Bᵢ` of the given knot
-    sequence, evaluated at positions `x`."""
-    B = ((x >= knots[:-1,None]) & (x < knots[1:,None])).astype(float)
-    B[:,x < knots[0]] = np.nan
-    B[:,x > knots[-1]] = np.nan
-    for k in range(1, p + 1):
-        n = len(knots) - k - 1
-        l_denom = knots[k:(k+n)] - knots[:n]
-        l_numer = x - knots[:n,None]
-        l_factor = l_numer * pos_divide(1.0, l_denom)[:,None]
-        r_denom = knots[(k+1):(k+n+1)] - knots[1:(n+1)]
-        r_numer = knots[(k+1):(k+n+1),None] - x
-        r_factor = r_numer * pos_divide(1.0, r_denom)[:,None]
-        B = (l_factor * B[:-1]) + (r_factor * B[1:])
-    return B
 
 
 def _calc_deriv_integral(knots, p, k):
@@ -50,14 +33,9 @@ def _calc_deriv_integral(knots, p, k):
     pts = a[:,None] + (0.5 * (b - a)[:,None] * (nodes[None,:] + 1.0))
     pts = pts.ravel()
     wts = (0.5 * (b - a)[:,None] * weights[None,:]).ravel()
-    B = _generate_B(pts, x, p - k)
+    B = basis_dense(np.ascontiguousarray(pts), x, p - k)
 
     return coeffs.T @ (B * wts) @ B.T @ coeffs
-
-
-def eval_tensor_spline(*args):
-    """Placeholder"""
-    return None
 
 
 class BSpline(ParameterizableFunc):
@@ -125,7 +103,7 @@ class BSpline(ParameterizableFunc):
         else:
             self._reg_orders = list()
             for pair in reg_orders:
-                k, l = int(pair[0]), int(pair[1])
+                k, l = coerce_to_int_pair(pair)
                 if (k < 0) or (l < 0):
                     raise RuntimeError('reg_orders must be nonnegative')
                 if (k > self._px) or (l > self._py):
@@ -329,45 +307,49 @@ class BSpline(ParameterizableFunc):
             idx = (data_tags == tag)
             if np.count_nonzero(idx) < 1:
                 continue
-            fit_x, fit_y = x[idx], y[idx]
             if tag == FITTING_TAGS['f']:
-                x_basis = _generate_B(fit_x, self._xknots, self._px)
-                y_basis = _generate_B(fit_y, self._yknots, self._py)
+                x_basis = basis_dense(np.ascontiguousarray(x[idx]),
+                                      self._xknots, self._px)
+                y_basis = basis_dense(np.ascontiguousarray(y[idx]),
+                                      self._yknots, self._py)
                 A_mat[idx,:,:] = x_basis.T[:,:,None] * y_basis.T[:,None,:]
             elif tag == FITTING_TAGS['xdfdx']:
                 Dx = self._diff_x(np.eye(nx), self._px).T
-                x_basis_dx = _generate_B(fit_x, self._xknots, self._px - 1)
-                x_basis_dx = Dx @ x_basis_dx
-                y_basis = _generate_B(fit_y, self._yknots, self._py)
-                A_mat[idx,:,:] = (fit_x[:,None,None] * x_basis_dx.T[:,:,None]
+                x_basis_dx = Dx @ basis_dense(np.ascontiguousarray(x[idx]),
+                                              self._xknots, self._px - 1)
+                y_basis = basis_dense(np.ascontiguousarray(y[idx]),
+                                      self._yknots, self._py)
+                A_mat[idx,:,:] = (x[idx,None,None] * x_basis_dx.T[:,:,None]
                                   * y_basis.T[:,None,:])
             elif tag == FITTING_TAGS['ydfdy']:
                 Dy = self._diff_y(np.eye(ny), self._py)
-                x_basis = _generate_B(fit_x, self._xknots, self._px)
-                y_basis_dy = _generate_B(fit_y, self._yknots, self._py - 1)
-                y_basis_dy = Dy @ y_basis_dy
-                A_mat[idx,:,:] = (fit_y[:,None,None] * x_basis.T[:,:,None]
+                x_basis = basis_dense(np.ascontiguousarray(x[idx]),
+                                      self._xknots, self._px)
+                y_basis_dy = Dy @ basis_dense(np.ascontiguousarray(y[idx]),
+                                              self._yknots, self._py - 1)
+                A_mat[idx,:,:] = (y[idx,None,None] * x_basis.T[:,:,None]
                                   * y_basis_dy.T[:,None,:])
             elif tag == FITTING_TAGS['y2ddfdyy']:
                 Dy = self._diff_y(np.eye(ny), self._py)
                 Dyy = self._diff_y(Dy, self._py - 1)
-                x_basis = _generate_B(fit_x, self._xknots, self._px)
-                y_basis_dyy = _generate_B(fit_y, self._yknots, self._py - 2)
-                y_basis_dyy = Dyy @ y_basis_dyy
-                A_mat[idx,:,:] = ((fit_y**2)[:,None,None]
-                                  * x_basis.T[:,:,None]
+                x_basis = basis_dense(np.ascontiguousarray(x[idx]),
+                                      self._xknots, self._px)
+                y_basis_dyy = Dyy @ basis_dense(np.ascontiguousarray(y[idx]),
+                                                self._yknots, self._py - 2)
+                A_mat[idx,:,:] = ((y**2)[idx,None,None] * x_basis.T[:,:,None]
                                   * y_basis_dyy.T[:,None,:])
             elif tag == FITTING_TAGS['xdfdx-xyddfdxy']:
                 Dx = self._diff_x(np.eye(nx), self._px).T
                 Dy = self._diff_y(np.eye(ny), self._py)
-                x_basis_dx = _generate_B(fit_x, self._xknots, self._px - 1)
-                x_basis_dx = Dx @ x_basis_dx
-                y_basis = _generate_B(fit_y, self._yknots, self._py)
-                y_basis_dy = _generate_B(fit_y, self._yknots, self._py - 1)
-                y_basis_dy = Dy @ y_basis_dy
-                A_mat[idx,:,:] = ((fit_x[:,None,None] * x_basis_dx.T[:,:,None]
+                x_basis_dx = Dx @ basis_dense(np.ascontiguousarray(x[idx]),
+                                              self._xknots, self._px - 1)
+                y_basis = basis_dense(np.ascontiguousarray(y[idx]),
+                                      self._yknots, self._py)
+                y_basis_dy = Dy @ basis_dense(np.ascontiguousarray(y[idx]),
+                                              self._yknots, self._py - 1)
+                A_mat[idx,:,:] = ((x[idx,None,None] * x_basis_dx.T[:,:,None]
                                    * y_basis.T[:,None,:])
-                                  - (fit_x[:,None,None] * fit_y[:,None,None]
+                                  - (x[idx,None,None] * y[idx,None,None]
                                      * x_basis_dx.T[:,:,None]
                                      * y_basis_dy.T[:,None,:]))
         
@@ -573,22 +555,6 @@ class BSpline(ParameterizableFunc):
         self._coeffs = best_fit.reshape((nx, ny))
         self._coeffs_cov = fit_cov.reshape((nx, ny, nx, ny))
         self._deriv_stacks = dict()
-
-    
-    def get_bootstrap_model(self, rng: np.random.Generator):
-        nx = self._xknots.shape[0] - self._px - 1
-        ny = self._yknots.shape[0] - self._py - 1
-        new_coeffs = rng.multivariate_normal(
-            mean=self._coeffs.reshape(nx*ny),
-            cov=self._coeffs_cov.reshape((nx*ny, nx*ny)),
-        )
-        return BSpline(
-            order=(self._px, self._py),
-            reg_orders=self._reg_orders,
-            knots=(self._xknots, self._yknots),
-            coeffs=new_coeffs.reshape((nx, ny)),
-            coeffs_cov=self._coeffs_cov,
-        )
 
 
     def get_bootstrap_committee(
