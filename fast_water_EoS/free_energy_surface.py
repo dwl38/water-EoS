@@ -1,6 +1,7 @@
 import warnings
 import numpy as np
 from scipy.spatial import Delaunay, QhullError
+from ._fes import _FES
 from .func import FITTING_TAGS
 from .func.ideal_gas_plus_bspline import IdealGasPlusBSpline
 from .func.iapws import IAPWS95
@@ -10,7 +11,71 @@ from .constants import (K_B, PRESSURE_CONVERSION, CRITICAL_VOLUME,
 from .misc import broadcast_and_flatten, geom_mean, harm_mean
 
 
-class FreeEnergySurface:
+class FreeEnergySurface(_FES):
+    """Represents a free energy surface `F(V, T)`. The fit is performed in
+    terms of the dimensionless free energy as a function of reduced density
+    and reduced inverse temperature:
+    ```
+    x  =  V₀ / V ,
+    y  =  T₀ / T ,
+    F(V, T)  =  kT f(x, y) ,
+    ```
+
+    where `V₀`  and `T₀` are arbitrary reference volumes and temperatures
+    respectively.
+
+    Parameters
+    ----------
+    model : {'bspline', 'iapws', 'gerg'}, optional
+        Model for the equation of state `f(x, y)`. Some of these choices
+        correspond to flexible models, which are designed to be fitted onto
+        user-supplied thermodynamic data, whereas some correspond to fixed
+        presets from literature (typically based on experimental data).
+        Possible options are:
+
+        - 'bspline': A flexible model based on B-splines, which are local
+          basis functions guaranteeing well-regularized interpolation.
+          Specifically, the free energy function `f(x, y)` is expressed as an
+          ideal gas part plus a residual part, where the residual part is
+          fitted using 4th-order B-splines; the resulting model is purely
+          interpolatory, and reverts back to the ideal gas when far outside
+          the rectangular domain bounded by the provided data.
+        - 'iapws': The IAPWS-95 equation of state, a fixed preset.
+        - 'gerg': The GERG-2008 equation of state, a fixed preset.
+
+        The default option is `bspline`.
+    dof : int or float, optional
+        Number of degrees of freedom per particle, for the ideal gas baseline
+        used in the flexible models. This parameter is ignored for fixed
+        presets. Defaults to 6, which is the rigid triatomic case.
+    N_models : int, optional
+        Number of internal models for bootstrapping estimation of flexible
+        model uncertainties. This parameter is ignored for fixed presets.
+        Defaults to 200.
+
+    Notes
+    -----
+    FreeEnergySurface includes a range of methods for calculating various
+    thermodynamic observables; for example, the `pressure(V, T)` method
+    calculates the pressures corresponding to the given volumes `V` and
+    temperatures `T`. These methods share certain behaviors:
+
+    - Each method is accompanied by another corresponding method, with
+    `_unc` appended to its name, which reports the associated uncertainty
+    based on statistical bootstrapping of an ensemble of models; for example,
+    `pressure(V, T)` has `pressure_unc(V, T)`.
+
+        - For fixed models, e.g. IAPWS-95 and GERG-2008, the reported
+        uncertainty is always zero.
+
+    - Regardless of the input shape, the output is always returned as a 1D
+    ndarray, corresponding to flattened copies of the input `V` and `T`. This
+    includes when `V` and `T` are provided as single floating point numbers.
+
+    - For flexible models, input points lying outside of the convex hull of
+    the provided fitting data will return NaN; for fixed models, any input
+    will always return a valid (but not necessarily meaningful) output.
+    """
 
     def __init__(self, method=None, dof=6, N_models=200):
         if method is None or method == 'bspline':

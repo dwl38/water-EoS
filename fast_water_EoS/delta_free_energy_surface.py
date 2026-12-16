@@ -1,5 +1,6 @@
 import numpy as np
 from scipy.spatial import Delaunay, QhullError
+from ._fes import _FES
 from .func import FITTING_TAGS
 from .func.bspline import BSpline
 from .free_energy_surface import FreeEnergySurface
@@ -12,7 +13,45 @@ def _sq_sum(a, b):
     return np.sqrt((a**2) + (b**2))
 
 
-class DeltaFreeEnergySurface:
+class DeltaFreeEnergySurface(_FES):
+    """Represents a delta-model free energy surface `F(V, T)`, added as a
+    perturbation above some known baseline. The fit is performed in terms of
+    the dimensionless free energy as a function of reduced density and
+    reduced inverse temperature:
+    ```
+    x  =  V₀ / V ,
+    y  =  T₀ / T ,
+    F(V, T)  =  kT (f₁(x, y) + f₂(x, y)),
+    ```
+
+    where `V₀`  and `T₀` are arbitrary reference volumes and temperatures
+    respectively, and `f₁` and `f₂` are the baseline and "delta" models.
+
+    The "delta" model `f₂(x, y)` is fitted using 4th-order B-splines.
+
+    Parameters
+    ----------
+    baseline : instance of FreeEnergySurface or str
+        Baseline model for the initial equation of state `f₁(x, y)`. This is
+        either supplied as a pre-constructed FreeEnergySurface, which may
+        itself be fitted to arbitrary input data or be a fixed preset; or
+        supplied as one of the string literals 'iapws' or 'gerg', which sets
+        the baseline model to be the IAPWS-95 or GERG-2008 equations of state
+        respectively.
+    N_models : int, optional
+        Number of internal models for bootstrapping estimation of flexible
+        model uncertainties. Defaults to 200.
+
+    Notes
+    -----
+    DeltaFreeEnergySurface includes the same methods as FreeEnergySurface for
+    calculating various thermodynamic observables, with generally similar
+    behaviors. However, the uncertainty estimation for certain observables,
+    which cannot be expressed linearly as a sum of the baseline and "delta"
+    models' predictions, is evaluted using uncorrelated linear propagation
+    rather than bootstrapping, giving possibly overestimated uncertainties.
+    This is noted in the relevant observables' docstrings.
+    """
 
     def __init__(self, baseline=None, N_models=200):
 
@@ -370,6 +409,23 @@ class DeltaFreeEnergySurface:
 
 
     def thermal_expansion_coefficient_unc(self, V, T):
+        """Returns the uncertainty of the isobaric thermal expansion
+        coefficient `α = (∂V/∂T) / V`, in units of K⁻¹, at the specified
+        volume and temperature.
+        
+        Notes
+        -----
+        Since the thermal expansion coefficient `α` is not purely linear in
+        free energy derivatives, a proper evaluation of the uncertainty in the
+        calculated values of `α` would require parameter correlations between
+        the baseline and "delta" models to be captured correctly. This,
+        however, is not possible in the current implementation.
+
+        Instead, the current implementation estimates the uncertainty of `α`
+        from the constituent uncertainties of the compressibility and thermal
+        pressure coefficient, assuming that these are uncorrelated. This
+        assumption generally (but not always) produces a pessimistic
+        overestimate."""
         return _sq_sum(
             (self.compressibility_unc(V, T)
              * self.thermal_pressure_coefficient(V, T)),
@@ -386,6 +442,22 @@ class DeltaFreeEnergySurface:
 
 
     def isobaric_heat_capacity_unc(self, V, T):
+        """Returns the uncertainty of the isobaric heat capacity, in units of
+        eV/K, at the specified volume and temperature.
+        
+        Notes
+        -----
+        Since the isobaric heat capacity is not purely linear in free energy
+        derivatives, a proper evaluation of the uncertainty in the calculated
+        values of `Cₚ` would require parameter correlations between the
+        baseline and "delta" models to be captured correctly. This, however,
+        is not possible in the current implementation.
+
+        Instead, the current implementation estimates the uncertainty of `Cₚ`
+        from the constituent uncertainties of the isochoric heat capacity,
+        compressibility, and thermal pressure coefficient, assuming that these
+        are uncorrelated. This assumption generally (but not always) produces
+        a pessimistic overestimate."""
         cv_unc = self.heat_capacity_unc(V, T)
         beta = self.compressibility(V, T)
         beta_unc = self.compressibility_unc(V, T)
@@ -430,6 +502,22 @@ class DeltaFreeEnergySurface:
 
 
     def isentropic_bulk_modulus_unc(self, V, T):
+        """Returns the uncertainty of the isentropic bulk modulus `K =
+        -V(∂p/∂V)`, in units of bar, at the specified volume and temperature.
+        
+        Notes
+        -----
+        Since the isentropic bulk modulus `K` is not purely linear in free
+        energy derivatives, a proper evaluation of the uncertainty in the
+        calculated values of `K` would require parameter correlations between
+        the baseline and "delta" models to be captured correctly. This,
+        however, is not possible in the current implementation.
+
+        Instead, the current implementation estimates the uncertainty of `K`
+        from the constituent uncertainties of the isochoric heat capacity,
+        compressibility, and thermal pressure coefficient, assuming that these
+        are uncorrelated. This assumption generally (but not always) produces
+        a pessimistic overestimate."""
         cv = self.heat_capacity(V, T)
         cv_unc = self.heat_capacity_unc(V, T)
         kappa_T_unc = self.isothermal_bulk_modulus_unc(V, T)
