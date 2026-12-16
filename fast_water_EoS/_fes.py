@@ -149,6 +149,46 @@ class _FES(ABC):
         ...
 
     @abstractmethod
+    def enthalpy(
+            self,
+            V: RealInput,
+            T: RealInput,
+        ) -> Array1D:
+        """Returns the enthalpy `H = F + TS + pV`, in units of eV, at the
+        specified volume and temperature."""
+        ...
+
+    @abstractmethod
+    def enthalpy_unc(
+            self,
+            V: RealInput,
+            T: RealInput,
+        ) -> Array1D:
+        """Returns the uncertainty of the enthalpy `H = F + TS + pV`, in
+        units of eV, at the specified volume and temperature."""
+        ...
+
+    @abstractmethod
+    def gibbs_free_energy(
+            self,
+            V: RealInput,
+            T: RealInput,
+        ) -> Array1D:
+        """Returns the Gibbs free energy `G = F + pV`, in units of eV, at the
+        specified volume and temperature."""
+        ...
+        
+    @abstractmethod
+    def gibbs_free_energy_unc(
+            self,
+            V: RealInput,
+            T: RealInput,
+        ) -> Array1D:
+        """Returns the uncertainty of the Gibbs free energy `G = F + pV`, in
+        units of eV, at the specified volume and temperature."""
+        ...
+
+    @abstractmethod
     def entropy(
             self,
             V: RealInput,

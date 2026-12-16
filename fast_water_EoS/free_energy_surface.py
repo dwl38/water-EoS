@@ -346,6 +346,38 @@ class FreeEnergySurface(_FES):
         stdev = self._committee_unc(x, y, [(0, 1),], lambda x, y, dfdy: dfdy)
         result = K_B * T * y * stdev
         return np.where(mask, np.abs(result), np.nan)
+        
+
+    def enthalpy(self, V, T):
+        mask, x, y, V, T = self._mask_and_cast_to_xy(V, T)
+        dfdx, dfdy = self.f.eval_derivs(x, y, [(1, 0), (0, 1)])
+        result = (K_B * T * ((x * dfdx) + (y * dfdy))) + self._U_offset
+        return np.where(mask, result, np.nan)
+        
+
+    def enthalpy_unc(self, V, T):
+        mask, x, y, V, T = self._mask_and_cast_to_xy(V, T)
+        def func(x, y, dfdx, dfdy):
+            return (x * dfdx) + (y * dfdy)
+        stdev = self._committee_unc(x, y, [(1, 0), (0, 1)], func)
+        result = K_B * T * stdev
+        return np.where(mask, np.abs(result), np.nan)
+
+
+    def gibbs_free_energy(self, V, T):
+        mask, x, y, V, T = self._mask_and_cast_to_xy(V, T)
+        f, dfdx = self.f.eval_derivs(x, y, [(0, 0), (1, 0)])
+        result = (K_B * T * (f + (x * dfdx))) + self._U_offset
+        return np.where(mask, result, np.nan)
+
+
+    def gibbs_free_energy_unc(self, V, T):
+        mask, x, y, V, T = self._mask_and_cast_to_xy(V, T)
+        stdev = self._committee_unc(
+            x, y, [(0, 0), (1, 0)], lambda x, y, f, dfdx: f + (x * dfdx),
+        )
+        result = K_B * T * stdev
+        return np.where(mask, np.abs(result), np.nan)
 
 
     def entropy(self, V, T):

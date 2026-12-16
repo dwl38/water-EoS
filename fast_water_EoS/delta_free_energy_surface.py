@@ -57,10 +57,7 @@ class DeltaFreeEnergySurface(_FES):
 
         if baseline is None:
             self._baseline = FreeEnergySurface()
-        elif isinstance(baseline, (
-            FreeEnergySurface,
-            DeltaFreeEnergySurface,
-        )):
+        elif isinstance(baseline, _FES):
             self._baseline = baseline
         elif isinstance(baseline, str):
             self._baseline = FreeEnergySurface(baseline)
@@ -310,6 +307,46 @@ class DeltaFreeEnergySurface(_FES):
         stdev = self._committee.std(x, y, [(0, 1),], lambda x, y, dfdy: dfdy)
         result = K_B * T * y * stdev
         total = _sq_sum(result, self._baseline.internal_energy_unc(V, T))
+        return np.where(mask, self._unc_multiplier * total, np.nan)
+        
+
+    def enthalpy(self, V, T):
+        mask, x, y, V, T = self._mask_and_cast_to_xy(V, T)
+        dfdx, dfdy = self.f.eval_derivs(x, y, [(1, 0), (0, 1)])
+        result = (K_B * T * ((x * dfdx) + (y * dfdy))) + self._U_offset
+        total = result + self._baseline.enthalpy(V, T)
+        return np.where(mask, total, np.nan)
+        
+
+    def enthalpy_unc(self, V, T):
+        mask, x, y, V, T = self._mask_and_cast_to_xy(V, T)
+        if self._committee is None:
+            return self._baseline.enthalpy_unc(V, T)
+        def func(x, y, dfdx, dfdy):
+            return (x * dfdx) + (y * dfdy)
+        stdev = self._committee.std(x, y, [(1, 0), (0, 1)], func)
+        result = K_B * T * stdev
+        total = _sq_sum(result, self._baseline.enthalpy_unc(V, T))
+        return np.where(mask, self._unc_multiplier * total, np.nan)
+
+
+    def gibbs_free_energy(self, V, T):
+        mask, x, y, V, T = self._mask_and_cast_to_xy(V, T)
+        f, dfdx = self.f.eval_derivs(x, y, [(0, 0), (1, 0)])
+        result = (K_B * T * (f + (x * dfdx))) + self._U_offset
+        total = result + self._baseline.gibbs_free_energy(V, T)
+        return np.where(mask, total, np.nan)
+
+
+    def gibbs_free_energy_unc(self, V, T):
+        mask, x, y, V, T = self._mask_and_cast_to_xy(V, T)
+        if self._committee is None:
+            return self._baseline.gibbs_free_energy_unc(V, T)
+        stdev = self._committee.std(
+            x, y, [(0, 0), (1, 0)], lambda x, y, f, dfdx: f + (x * dfdx),
+        )
+        result = K_B * T * stdev
+        total = _sq_sum(result, self._baseline.gibbs_free_energy_unc(V, T))
         return np.where(mask, self._unc_multiplier * total, np.nan)
 
 
