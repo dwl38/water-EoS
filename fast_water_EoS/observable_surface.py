@@ -90,10 +90,9 @@ class ObservableSurface:
         self.f.fit(x, y, obs, obs_err, FITTING_TAGS['f'])
 
         if self._N_models > 0:
-            rng = np.random.default_rng()
-            self._committee = list()
-            for _ in range(self._N_models):
-                self._committee.append(self.f.get_bootstrap_model(rng))
+            self._committee = self.f.get_bootstrap_committee(
+                np.random.default_rng(), self._N_models,
+            )
             self._unc_multiplier = 1.0
             unc_ratios = obs_err / self.unc(V, T)
             self._unc_multiplier = max(geom_mean(unc_ratios), 1.0)
@@ -137,10 +136,9 @@ class ObservableSurface:
         else:
             self.f = None
         if (self.f is not None) and (self._N_models > 0):
-            rng = np.random.default_rng()
-            self._committee = list()
-            for _ in range(self._N_models):
-                self._committee.append(self.f.get_bootstrap_model(rng))
+            self._committee = self.f.get_bootstrap_committee(
+                np.random.default_rng(), self._N_models,
+            )
         else:
             self._committee = None
 
@@ -202,9 +200,8 @@ class ObservableSurface:
         mask, x, y = self._mask_and_cast_to_xy(V, T)
         if self._committee is None:
             return np.zeros_like(x)
-        query = [model.f(x, y) for model in self._committee]
-        stdev = self._unc_multiplier * np.std(query, axis=0)
-        return np.where(mask, np.abs(stdev), np.nan)
+        stdev = self._committee.std(x, y, [(0, 0),], lambda x, y, f: f)
+        return np.where(mask, np.abs(self._unc_multiplier * stdev), np.nan)
 
 
     def vol_gradient(self, V, T):
