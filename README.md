@@ -69,6 +69,9 @@ Additionally, the following scripts are also available from the command line:
 ## Changelog
 
 ```
+v0.7.0: Implementation of GibbsFreeEnergySurface, in preparation for future
+work on multiphase EoSs
+
 v0.6.0: Major optimizations involving numba JIT kernels for fast B-spline
 evaluation, and improved type hinting
 
