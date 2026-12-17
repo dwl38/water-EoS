@@ -186,7 +186,7 @@ class DeltaFreeEnergySurface(_FES):
 
         if self._N_models > 0:
             self._committee = self.f.get_bootstrap_committee(
-                np.random.default_rng(), self._N_models,
+                np.random.default_rng(82901), self._N_models,
             )
             self._unc_multiplier = 1.0
             def _unc_ratio(obs_err, pred_err) -> float:
@@ -239,7 +239,7 @@ class DeltaFreeEnergySurface(_FES):
             self.f = None
         if (self.f is not None) and (self._N_models > 0):
             self._committee = self.f.get_bootstrap_committee(
-                np.random.default_rng(), self._N_models,
+                np.random.default_rng(82901), self._N_models,
             )
         else:
             self._committee = None

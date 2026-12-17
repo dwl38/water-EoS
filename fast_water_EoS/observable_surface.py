@@ -91,7 +91,7 @@ class ObservableSurface:
 
         if self._N_models > 0:
             self._committee = self.f.get_bootstrap_committee(
-                np.random.default_rng(), self._N_models,
+                np.random.default_rng(82901), self._N_models,
             )
             self._unc_multiplier = 1.0
             unc_ratios = obs_err / self.unc(V, T)
@@ -137,7 +137,7 @@ class ObservableSurface:
             self.f = None
         if (self.f is not None) and (self._N_models > 0):
             self._committee = self.f.get_bootstrap_committee(
-                np.random.default_rng(), self._N_models,
+                np.random.default_rng(82901), self._N_models,
             )
         else:
             self._committee = None

@@ -417,7 +417,7 @@ class BSpline(ParameterizableFunc):
         """
 
         N_data = x.shape[0]
-        rng = np.random.default_rng()
+        rng = np.random.default_rng(17602)
         perm = rng.permutation(N_data)
         N_valid = int(round(holdout * N_data)) if holdout else 0
         valid, train = perm[:N_valid], perm[N_valid:]
