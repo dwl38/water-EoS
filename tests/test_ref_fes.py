@@ -10,18 +10,18 @@ from fast_water_EoS.misc import elapsed_time
 
 
 @pytest.fixture
-def logging_dir() -> Path:
-    output_dir = Path('test_logs/GERG-2008')
-    output_dir.mkdir(parents=True, exist_ok=True)
-    return output_dir
-
-
-@pytest.fixture
 def rng() -> np.random.Generator:
     return np.random.default_rng()
 
 
-def test_gerg(logging_dir: Path, rng: np.random.Generator):
+@pytest.mark.parametrize('ref_name', ['gerg', 'iapws'])
+def test_ref_fes(ref_name: str, rng: np.random.Generator):
+
+    if ref_name == 'gerg':
+        logging_dir = Path('test_logs/EoS/GERG-2008')
+    elif ref_name == 'iapws':
+        logging_dir = Path('test_logs/EoS/IAPWS-95')
+    logging_dir.mkdir(parents=True, exist_ok=True)
 
     _N_PLOT_POINTS = 200
     _ISOCHORE_DENSITIES = [920.0, 960.0, 1000.0, 1040.0, 1080.0, 1120.0, 1160.0]
@@ -36,7 +36,7 @@ def test_gerg(logging_dir: Path, rng: np.random.Generator):
     _THERMAL_EXPANSION_RANGE = [-0.00112, 0.00112]
     _SAVEFIG_PARAMS = {'dpi': 300.0, 'bbox_inches': 'tight', 'pad_inches': 0.05}
 
-    fes = FreeEnergySurface('gerg')
+    fes = FreeEnergySurface(ref_name)
     fes.save_to_file(logging_dir / 'read_write.npz')
     new_fes = FreeEnergySurface('bspline')
     new_fes.load_from_file(logging_dir / 'read_write.npz')
