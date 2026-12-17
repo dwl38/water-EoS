@@ -1,5 +1,6 @@
 import time
 import numpy as np
+from contextlib import contextmanager
 
 def elapsed_time(time_start: float, time_end: float = None) -> str:
     """Given a start time measured by `time.time()`, this function measures
@@ -36,6 +37,25 @@ def elapsed_time(time_start: float, time_end: float = None) -> str:
     if time_taken > 1:
         return f'{time_taken:.3f}s'
     return f'{(1000.0 * time_taken):.1f}ms'
+
+
+@contextmanager
+def timed(message: str):
+    """Print `message` followed by the elapsed time taken to run the contained
+    `with` code block, for example:
+
+    >>> with timed(message):
+    >>>     do_stuff()
+
+    is equivalent to:
+    
+    >>> time_start = time.time()
+    >>> do_stuff()
+    >>> print(f'{message} in {elapsed_time(time_start)}.')
+    """
+    time_start = time.time()
+    yield
+    print(f'{message} in {elapsed_time(time_start)}.')
 
 
 def SI_prefix(value: float, base_unit: str) -> str:

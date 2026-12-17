@@ -70,7 +70,8 @@ Additionally, the following scripts are also available from the command line:
 
 ```
 v0.7.0: Implementation of GibbsFreeEnergySurface, in preparation for future
-work on multiphase EoSs
+work on multiphase EoSs; also some small optimizations for conciseness in
+`build_equation_of_state` and `plot_EoS_with_data`
 
 v0.6.0: Major optimizations involving numba JIT kernels for fast B-spline
 evaluation, and improved type hinting

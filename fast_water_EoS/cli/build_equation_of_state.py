@@ -94,16 +94,11 @@ from matplotlib.colors import AsinhNorm
 from pathlib import Path
 
 from fast_water_EoS.io import read_thermo_data_file, read_EoS_file
-from fast_water_EoS.misc import elapsed_time, SI_prefix
+from fast_water_EoS.misc import elapsed_time, timed, SI_prefix
 from fast_water_EoS.free_energy_surface import FreeEnergySurface
 from fast_water_EoS.delta_free_energy_surface import DeltaFreeEnergySurface
-from fast_water_EoS.constants import (
-    WATER_MASS_DENSITY_CONVERSION,
-    PRESSURE_CONVERSION,
-    K_B,
-    AMBIENT_VOLUME,
-    AMBIENT_TEMPERATURE,
-)
+from fast_water_EoS.constants import (WATER_MASS_DENSITY_CONVERSION,
+                                      AMBIENT_VOLUME, AMBIENT_TEMPERATURE)
 
 _N_PLOT_POINTS = 200
 _ISOCHORE_DENSITIES = [920.0, 960.0, 1000.0, 1040.0, 1080.0, 1120.0, 1160.0]
@@ -117,6 +112,130 @@ _COMPRESSIBILITY_RANGE = [0.0, 0.00015]
 _THERMAL_PRESSURE_RANGE = [-35.0, 35.0]
 _THERMAL_EXPANSION_RANGE = [-0.00112, 0.00112]
 _SAVEFIG_PARAMS = {'dpi': 300.0, 'bbox_inches': 'tight', 'pad_inches': 0.05}
+
+
+def _color_spectrum(n: int):
+    x = np.linspace(0.0, 1.0, n)
+    return np.c_[x, 0.75 - (3.0 * ((x - 0.5)**2)), 1.0 - x], x
+
+
+def _plot_surface(fes, grid, obs, idx, y_obs, y_obs_err, temp_range,
+                  density_range, *, method, symbol, unit, scale, cmap, edge,
+                  title, filename):
+
+    V_plot, T_plot, rho_plot = grid
+    V_obs, T_obs, rho_obs = obs
+    f = getattr(fes, method)
+    f_unc = getattr(fes, method + '_unc')
+    y, y_err = y_obs[idx], y_obs_err[idx]
+
+    mean_surface = f(V_plot, T_plot)
+    unc_surface = f_unc(V_plot, T_plot)
+    if scale in ('symmetric', 'asinh'):
+        vmax = max(np.nanmax(np.abs(mean_surface)), np.max(np.abs(y)))
+        if scale == 'asinh':
+            norm = AsinhNorm(1.0, -vmax, vmax)
+            levels = np.asarray(
+                norm.inverse(np.linspace(0.0, 1.0, _N_PLOT_POINTS))
+            )
+            color_kw = {'norm': norm}
+        else:
+            levels = np.linspace(-vmax, vmax, _N_PLOT_POINTS)
+            color_kw = {'vmin': -vmax, 'vmax': vmax}
+    else:
+        vmin = min(np.nanmin(mean_surface), np.min(y))
+        if scale == 'nonneg':
+            vmin = max(vmin, 0.0)
+        vmax = max(np.nanmax(mean_surface), np.max(y))
+        levels = np.linspace(vmin, vmax, _N_PLOT_POINTS)
+        color_kw = {'vmin': vmin, 'vmax': vmax}
+    errmax = max(np.nanmax(unc_surface), np.max(y_err))
+    errlevels = np.linspace(0.0, errmax, _N_PLOT_POINTS)
+
+    deviations = y - f(V_obs[idx], T_obs[idx])
+    mae = SI_prefix(np.mean(np.abs(deviations)), unit)
+    rmse = SI_prefix(np.sqrt(np.mean(deviations**2)), unit)
+
+    tex_unit = '/'.join(rf'\text{{{u}}}' for u in unit.split('/'))
+    panels = [
+        (mean_surface, y, levels, cmap, color_kw, edge,
+         rf'${symbol}(T,\rho)\;[{tex_unit}]$'),
+        (unc_surface, y_err, errlevels, 'Reds', {'vmin': 0.0, 'vmax': errmax},
+         'b', rf'$\sigma_{{{symbol}}}(T,\rho)\;[{tex_unit}]$'),
+    ]
+    fig, ax = plt.subplots(1, 2)
+    fig.set_size_inches(12.0, 4.0)
+    for a, (surface, points, lvls, cm, kw, ec, label) in zip(ax, panels):
+        mask = np.isfinite(surface)
+        art = a.tricontourf(T_plot[mask], rho_plot[mask], surface[mask],
+                            levels=lvls, cmap=cm, **kw)
+        a.scatter(T_obs[idx], rho_obs[idx], c=points, cmap=cm, ec=ec, **kw)
+        fig.colorbar(art, ax=a, label=label)
+        a.set_xlim(*temp_range)
+        a.set_ylim(*density_range)
+        a.set_xlabel(r'$T\;[\text{K}]$')
+        a.set_ylabel(r'$\rho\;[\text{kg}/\text{m}^3]$')
+    ax[0].set_title(f'Fitted (MAE = {mae}, RMSE = {rmse})')
+    ax[1].set_title('Uncertainty')
+    fig.suptitle(f'{title} against temperature and density')
+    fig.tight_layout()
+    fig.savefig(filename, **_SAVEFIG_PARAMS)
+    plt.close(fig)
+
+
+def _plot_curve_family(values, make_curves, panels, xlabel, xlim, title,
+                       filename):
+    colors, zorders = _color_spectrum(len(values))
+    fig, ax = plt.subplots(2, 2, layout='constrained')
+    fig.set_size_inches(9.0, 7.0)
+    for value, color, zorder in zip(values, colors, zorders):
+        curves = make_curves(value)
+        if curves is None:
+            continue
+        label, x, ys = curves
+        for k, (a, (y, y_err)) in enumerate(zip(ax.ravel(), ys)):
+            a.fill_between(x, y - y_err, y + y_err, color=color, ec='none',
+                           alpha=0.3, zorder=zorder)
+            a.plot(x, y, '-', color=color, label=(label if k == 0 else None),
+                   zorder=(1.0 + zorder))
+    for a, (panel_title, ylabel, ylim) in zip(ax.ravel(), panels):
+        a.set_xlim(*xlim)
+        a.set_xlabel(xlabel)
+        a.set_ylim(*ylim)
+        a.set_ylabel(ylabel)
+        a.set_title(panel_title)
+    fig.suptitle(title)
+    fig.legend(loc='outside right center')
+    fig.savefig(filename, **_SAVEFIG_PARAMS)
+    plt.close(fig)
+
+
+def _curve(fes, method, V, T):
+    return (getattr(fes, method)(V, T),
+            2.0 * getattr(fes, method + '_unc')(V, T))
+
+
+def _density_curve(fes, volumes, T, beta):
+    p_unc = 2.0 * fes.pressure_unc(volumes, T)
+    volumes_err = np.abs(volumes * beta * p_unc)
+    return (WATER_MASS_DENSITY_CONVERSION / volumes,
+            WATER_MASS_DENSITY_CONVERSION * volumes_err / (volumes**2))
+
+
+def _trace_volumes(fes, p, T, start_idx, init_volume):
+    p = np.broadcast_to(p, _N_PLOT_POINTS)
+    T = np.broadcast_to(T, _N_PLOT_POINTS)
+    volumes = np.full(_N_PLOT_POINTS, init_volume)
+    for j in range(start_idx, _N_PLOT_POINTS):
+        volumes[j:] = fes.volume_at_p(p[j], T[j], init_guess=volumes[j])
+        if np.isnan(volumes[j]):
+            break
+    for j in range(start_idx, 0, -1):
+        volumes[:j] = fes.volume_at_p(p[j-1], T[j-1], init_guess=volumes[j-1])
+        if np.isnan(volumes[j-1]):
+            break
+    return volumes
+
 
 def main() -> None:
 
@@ -150,7 +269,7 @@ def main() -> None:
         help='baseline EoS to fit model against',
     )
     args = parser.parse_args()
-    
+
     output_dir = Path(args.output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
 
@@ -160,57 +279,40 @@ def main() -> None:
     time_start_0 = time.time()
 
     data = read_thermo_data_file(args.input_file)
-    V_obs = data[0]
-    T_obs = data[1]
-    p_obs = data[2]
-    p_obs_err = data[3]
-    U_obs = data[4]
-    U_obs_err = data[5]
-    Cv_obs = data[6]
-    Cv_obs_err = data[7]
-    gamma_obs = data[8]
-    gamma_obs_err = data[9]
+    (V_obs, T_obs, p_obs, p_obs_err, U_obs, U_obs_err, Cv_obs, Cv_obs_err,
+     gamma_obs, gamma_obs_err) = data
 
-    if np.any(np.isnan(V_obs)):
-        raise RuntimeError('Cannot fit onto data point with NaN volume!')
-    if np.any(V_obs < 0.0):
-        raise RuntimeError('Cannot fit onto data point with negative volume!')
-    if np.any(np.isnan(T_obs)):
-        raise RuntimeError('Cannot fit onto data point with NaN temperature!')
-    if np.any(T_obs < 0.0):
-        raise RuntimeError('Cannot fit onto data point with negative '
-                           'temperature!')
-    if np.all(np.logical_or(np.isnan(p_obs), np.isnan(p_obs_err))):
-        raise RuntimeError('At least one pressure data point is needed!')
-    if np.all(np.logical_or(np.isnan(U_obs), np.isnan(U_obs_err))):
-        raise RuntimeError('At least one internal energy data point is '
-                           'needed!')
+    for failed, msg in [
+        (np.any(np.isnan(V_obs)), 'NaN volume'),
+        (np.any(V_obs < 0.0),     'negative volume'),
+        (np.any(np.isnan(T_obs)), 'NaN temperature'),
+        (np.any(T_obs < 0.0),     'negative temperature'),
+    ]:
+        if failed:
+            raise RuntimeError(f'Cannot fit onto data point with {msg}!')
+    for failed, msg in [
+        (np.all(np.isnan(p_obs) | np.isnan(p_obs_err)), 'pressure'),
+        (np.all(np.isnan(U_obs) | np.isnan(U_obs_err)), 'internal energy'),
+    ]:
+        if failed:
+            raise RuntimeError(f'At least one {msg} data point is needed!')
 
     rho_obs = WATER_MASS_DENSITY_CONVERSION / V_obs
-    valid_obs = np.logical_and(
-        np.logical_and(
-            rho_obs >= _DENSITY_RANGE[0],
-            rho_obs <= _DENSITY_RANGE[1],
-        ),
-        np.logical_and(
-            T_obs >= _TEMP_RANGE[0],
-            T_obs <= _TEMP_RANGE[1],
-        ),
+    valid_obs = (
+        ((rho_obs >= _DENSITY_RANGE[0]) & (rho_obs <= _DENSITY_RANGE[1]))
+        & (T_obs >= _TEMP_RANGE[0]) & (T_obs <= _TEMP_RANGE[1])
     )
 
     if args.baseline_EoS is None:
         fes = FreeEnergySurface()
         fes_file_name = 'EoS.npz'
     else:
-        if args.baseline_EoS == 'iapws':
-            baseline_fes = FreeEnergySurface('iapws')
-        elif args.baseline_EoS == 'gerg':
-            baseline_fes = FreeEnergySurface('gerg')
+        if args.baseline_EoS in ('iapws', 'gerg'):
+            baseline_fes = FreeEnergySurface(args.baseline_EoS)
         else:
             baseline_fes = read_EoS_file(args.baseline_EoS)
         fes = DeltaFreeEnergySurface(baseline_fes)
         fes_file_name = 'delta-EoS.npz'
-
 
     fes.fit_to_data(*data)
     fes.save_to_file(output_dir / fes_file_name)
@@ -218,9 +320,7 @@ def main() -> None:
     print(f'Equation of state fitted in {elapsed_time(time_start_0)}.')
 
     #-------------------------------------------------------------------------
-    # Plot internal energy surface
-
-    time_start_1 = time.time()
+    # Plot observable surfaces
 
     rho_range = np.linspace(*_DENSITY_RANGE, _N_PLOT_POINTS)
     V_range = WATER_MASS_DENSITY_CONVERSION / rho_range
@@ -229,471 +329,126 @@ def main() -> None:
     V_plot, T_plot = V_plot.ravel(), T_plot.ravel()
     rho_plot = WATER_MASS_DENSITY_CONVERSION / V_plot
 
-    idx = valid_obs & (np.isfinite(U_obs) & np.isfinite(U_obs_err))
-
-    mean_surface = fes.internal_energy(V_plot, T_plot)
-    unc_surface = fes.internal_energy_unc(V_plot, T_plot)
-    vmin = min(np.nanmin(mean_surface), np.min(U_obs[idx]))
-    vmax = max(np.nanmax(mean_surface), np.max(U_obs[idx]))
-    levels = np.linspace(vmin, vmax, _N_PLOT_POINTS)
-    errmax = max(np.nanmax(unc_surface), np.max(U_obs_err[idx]))
-    errlevels = np.linspace(0.0, errmax, _N_PLOT_POINTS)
-
-    obs_pred = fes.internal_energy(V_obs[idx], T_obs[idx])
-    deviations = U_obs[idx] - obs_pred
-    mae = SI_prefix(np.mean(np.abs(deviations)), 'eV')
-    rmse = SI_prefix(np.sqrt(np.mean(deviations**2)), 'eV')
-
-    fig, ax = plt.subplots(1, 2)
-    fig.set_size_inches(12.0, 4.0)
-    mask = np.isfinite(mean_surface)
-    art = ax[0].tricontourf(T_plot[mask], rho_plot[mask], mean_surface[mask],
-                            levels=levels, cmap='viridis', vmin=vmin,
-                            vmax=vmax)
-    ax[0].scatter(T_obs[idx], rho_obs[idx], c=U_obs[idx], cmap='viridis',
-                  vmin=vmin, vmax=vmax, ec='white')
-    fig.colorbar(art, ax=ax[0], label=r'$E(T,\rho)\;[\text{eV}]$')
-    mask = np.isfinite(unc_surface)
-    art = ax[1].tricontourf(T_plot[mask], rho_plot[mask], unc_surface[mask],
-                            levels=errlevels, cmap='Reds', vmin=0.0,
-                            vmax=errmax)
-    ax[1].scatter(T_obs[idx], rho_obs[idx], c=U_obs_err[idx], cmap='Reds',
-                  vmin=0.0, vmax=errmax, ec='b')
-    fig.colorbar(art, ax=ax[1], label=r'$\sigma_{E}(T,\rho)\;[\text{eV}]$')
-    for i in range(2):
-        ax[i].set_xlim(*_TEMP_RANGE)
-        ax[i].set_ylim(*_DENSITY_RANGE)
-        ax[i].set_xlabel(r'$T\;[\text{K}]$')
-        ax[i].set_ylabel(r'$\rho\;[\text{kg}/\text{m}^3]$')
-    ax[0].set_title(f'Fitted (MAE = {mae}, RMSE = {rmse})')
-    ax[1].set_title(f'Uncertainty')
-    fig.suptitle('Total internal energy against temperature and density')
-    fig.tight_layout()
-    fig.savefig(output_dir / 'internal-energy.png', **_SAVEFIG_PARAMS)
-    plt.close(fig)
-
-    print(f'Internal energy surface plotted in {elapsed_time(time_start_1)}.')
+    surfaces = [
+        (U_obs, U_obs_err, 'Internal energy', dict(
+            method='internal_energy', symbol='E', unit='eV', scale='linear',
+            cmap='viridis', edge='white', filename='internal-energy.png',
+        )),
+        (p_obs, p_obs_err, 'Pressure', dict(
+            method='pressure', symbol='p', unit='bar', scale='asinh',
+            cmap='berlin', edge='lime', filename='pressure.png',
+        )),
+        (Cv_obs, Cv_obs_err, 'Heat capacity', dict(
+            method='heat_capacity', symbol='C_V', unit='eV/K',
+            scale='nonneg', cmap='viridis', edge='white',
+            filename='heat-capacity.png',
+        )),
+        (gamma_obs, gamma_obs_err, 'Thermal pressure coefficient', dict(
+            method='thermal_pressure_coefficient', symbol=r'\gamma',
+            unit='bar/K', scale='symmetric', cmap='berlin', edge='white',
+            filename='thermal-press-coeff.png',
+        )),
+    ]
+    for y_obs, y_obs_err, name, kwargs in surfaces:
+        idx = valid_obs & (np.isfinite(y_obs) & np.isfinite(y_obs_err))
+        if np.count_nonzero(idx) <= 0:
+            continue
+        kwargs['filename'] = output_dir / kwargs['filename']
+        kwargs['title'] = name
+        with timed(f'{name} surface plotted'):
+            _plot_surface(fes, (V_plot, T_plot, rho_plot),
+                          (V_obs, T_obs, rho_obs), idx, y_obs, y_obs_err,
+                          _TEMP_RANGE, _DENSITY_RANGE, **kwargs)
 
     #-------------------------------------------------------------------------
-    # Plot pressure surface
+    # Plot isochores, isotherms, and isobars
 
-    time_start_1 = time.time()
+    rho_label = r'$\rho\;[\text{kg}/\text{m}^3]$'
+    p_label = r'$p\;[\text{bar}]$'
+    T_label = r'$T\;[\text{K}]$'
+    gamma_panel = ('Isochoric thermal pressure coefficient',
+                   r'$\gamma\;[\text{bar}/\text{K}]$',
+                   _THERMAL_PRESSURE_RANGE)
+    alpha_panel = ('Isobaric thermal expansion coefficient',
+                   r'$\alpha\;[\text{K}^{-1}]$', _THERMAL_EXPANSION_RANGE)
+    beta_panel = ('Isothermal compressibility', r'$\beta\;[\text{bar}^{-1}]$',
+                  _COMPRESSIBILITY_RANGE)
+    density_panel = ('Density', rho_label, _DENSITY_RANGE)
 
-    idx = valid_obs & (np.isfinite(p_obs) & np.isfinite(p_obs_err))
-
-    mean_surface = fes.pressure(V_plot, T_plot)
-    unc_surface = fes.pressure_unc(V_plot, T_plot)
-    vmax = max(np.nanmax(np.abs(mean_surface)), np.max(np.abs(p_obs[idx])))
-    norm = AsinhNorm(1.0, -vmax, vmax)
-    levels = np.asarray(norm.inverse(np.linspace(0.0, 1.0, _N_PLOT_POINTS)))
-    errmax = max(np.nanmax(unc_surface), np.max(p_obs_err[idx]))
-    errlevels = np.linspace(0.0, errmax, _N_PLOT_POINTS)
-
-    obs_pred = fes.pressure(V_obs[idx], T_obs[idx])
-    deviations = p_obs[idx] - obs_pred
-    mae = SI_prefix(np.mean(np.abs(deviations)), 'bar')
-    rmse = SI_prefix(np.sqrt(np.mean(deviations**2)), 'bar')
-
-    fig, ax = plt.subplots(1, 2)
-    fig.set_size_inches(12.0, 4.0)
-    mask = np.isfinite(mean_surface)
-    art = ax[0].tricontourf(T_plot[mask], rho_plot[mask], mean_surface[mask],
-                            levels=levels, cmap='berlin', norm=norm)
-    ax[0].scatter(T_obs[idx], rho_obs[idx], c=p_obs[idx], cmap='berlin',
-                  norm=norm, ec='lime')
-    fig.colorbar(art, ax=ax[0], label=r'$p(T,\rho)\;[\text{bar}]$')
-    mask = np.isfinite(unc_surface)
-    art = ax[1].tricontourf(T_plot[mask], rho_plot[mask], unc_surface[mask],
-                            levels=errlevels, cmap='Reds', vmin=0.0,
-                            vmax=errmax)
-    ax[1].scatter(T_obs[idx], rho_obs[idx], c=p_obs_err[idx], cmap='Reds',
-                  vmin=0.0, vmax=errmax, ec='b')
-    fig.colorbar(art, ax=ax[1], label=r'$\sigma_{p}(T,\rho)\;[\text{bar}]$')
-    for i in range(2):
-        ax[i].set_xlim(*_TEMP_RANGE)
-        ax[i].set_ylim(*_DENSITY_RANGE)
-        ax[i].set_xlabel(r'$T\;[\text{K}]$')
-        ax[i].set_ylabel(r'$\rho\;[\text{kg}/\text{m}^3]$')
-    ax[0].set_title(f'Fitted (MAE = {mae}, RMSE = {rmse})')
-    ax[1].set_title(f'Uncertainty')
-    fig.suptitle('Pressure against temperature and density')
-    fig.tight_layout()
-    fig.savefig(output_dir / 'pressure.png', **_SAVEFIG_PARAMS)
-    plt.close(fig)
-
-    print(f'Pressure surface plotted in {elapsed_time(time_start_1)}.')
-
-    #-------------------------------------------------------------------------
-    # Plot heat capacity surface
-
-    time_start_1 = time.time()
-
-    idx = valid_obs & (np.isfinite(Cv_obs) & np.isfinite(Cv_obs_err))
-
-    if np.count_nonzero(idx) > 0:
-
-        mean_surface = fes.heat_capacity(V_plot, T_plot)
-        unc_surface = fes.heat_capacity_unc(V_plot, T_plot)
-        vmin = max(min(np.nanmin(mean_surface), np.min(Cv_obs[idx])), 0.0)
-        vmax = max(np.nanmax(mean_surface), np.max(Cv_obs[idx]))
-        levels = np.linspace(vmin, vmax, _N_PLOT_POINTS)
-        errmax = max(np.nanmax(unc_surface), np.max(Cv_obs_err[idx]))
-        errlevels = np.linspace(0.0, errmax, _N_PLOT_POINTS)
-
-        obs_pred = fes.heat_capacity(V_obs[idx], T_obs[idx])
-        deviations = Cv_obs[idx] - obs_pred
-        mae = SI_prefix(np.mean(np.abs(deviations)), 'eV/K')
-        rmse = SI_prefix(np.sqrt(np.mean(deviations**2)), 'eV/K')
-
-        fig, ax = plt.subplots(1, 2)
-        fig.set_size_inches(12.0, 4.0)
-        mask = np.isfinite(mean_surface)
-        art = ax[0].tricontourf(T_plot[mask], rho_plot[mask],
-                                mean_surface[mask], levels=levels,
-                                cmap='viridis', vmin=vmin, vmax=vmax)
-        ax[0].scatter(T_obs[idx], rho_obs[idx], c=Cv_obs[idx], cmap='viridis',
-                      vmin=vmin, vmax=vmax, ec='white')
-        fig.colorbar(art, ax=ax[0],
-                     label=r'$C_V(T,\rho)\;[\text{eV}/\text{K}]$')
-        mask = np.isfinite(unc_surface)
-        art = ax[1].tricontourf(T_plot[mask], rho_plot[mask],
-                                unc_surface[mask], levels=errlevels,
-                                cmap='Reds', vmin=0.0, vmax=errmax)
-        ax[1].scatter(T_obs[idx], rho_obs[idx], c=Cv_obs_err[idx],
-                      cmap='Reds', vmin=0.0, vmax=errmax, ec='b')
-        fig.colorbar(art, ax=ax[1],
-                     label=r'$\sigma_{C_V}(T,\rho)\;[\text{eV}/\text{K}]$')
-        for i in range(2):
-            ax[i].set_xlim(*_TEMP_RANGE)
-            ax[i].set_ylim(*_DENSITY_RANGE)
-            ax[i].set_xlabel(r'$T\;[\text{K}]$')
-            ax[i].set_ylabel(r'$\rho\;[\text{kg}/\text{m}^3]$')
-        ax[0].set_title(f'Fitted (MAE = {mae}, RMSE = {rmse})')
-        ax[1].set_title(f'Uncertainty')
-        fig.suptitle('Heat capacity against temperature and density')
-        fig.tight_layout()
-        fig.savefig(output_dir / 'heat-capacity.png', **_SAVEFIG_PARAMS)
-        plt.close(fig)
-
-        print('Heat capacity surface plotted in '
-              f'{elapsed_time(time_start_1)}.')
-
-    #-------------------------------------------------------------------------
-    # Plot thermal pressure coefficient surface
-
-    time_start_1 = time.time()
-
-    idx = valid_obs & (np.isfinite(gamma_obs) & np.isfinite(gamma_obs_err))
-
-    if np.count_nonzero(idx) > 0:
-
-        mean_surface = fes.thermal_pressure_coefficient(V_plot, T_plot)
-        unc_surface = fes.thermal_pressure_coefficient_unc(V_plot, T_plot)
-        vmax = max(np.nanmax(np.abs(mean_surface)),
-                   np.max(np.abs(gamma_obs[idx])))
-        levels = np.linspace(-vmax, vmax, _N_PLOT_POINTS)
-        errmax = max(np.nanmax(unc_surface), np.max(gamma_obs_err[idx]))
-        errlevels = np.linspace(0.0, errmax, _N_PLOT_POINTS)
-
-        obs_pred = fes.thermal_pressure_coefficient(V_obs[idx], T_obs[idx])
-        deviations = gamma_obs[idx] - obs_pred
-        mae = SI_prefix(np.mean(np.abs(deviations)), 'bar/K')
-        rmse = SI_prefix(np.sqrt(np.mean(deviations**2)), 'bar/K')
-
-        fig, ax = plt.subplots(1, 2)
-        fig.set_size_inches(12.0, 4.0)
-        mask = np.isfinite(mean_surface)
-        art = ax[0].tricontourf(T_plot[mask], rho_plot[mask],
-                                mean_surface[mask], levels=levels,
-                                cmap='berlin', vmin=(-vmax), vmax=vmax)
-        ax[0].scatter(T_obs[idx], rho_obs[idx], c=gamma_obs[idx],
-                      cmap='berlin', vmin=(-vmax), vmax=vmax, ec='white')
-        fig.colorbar(art, ax=ax[0],
-                     label=r'$\gamma(T,\rho)\;[\text{bar}/\text{K}]$')
-        mask = np.isfinite(unc_surface)
-        art = ax[1].tricontourf(T_plot[mask], rho_plot[mask],
-                                unc_surface[mask], levels=errlevels,
-                                cmap='Reds', vmin=0.0, vmax=errmax)
-        ax[1].scatter(T_obs[idx], rho_obs[idx], c=gamma_obs_err[idx],
-                      cmap='Reds', vmin=0.0, vmax=errmax, ec='b')
-        fig.colorbar(art, ax=ax[1],
-                     label=(r'$\sigma_{\gamma}(T,\rho)\;[\text{bar}/'
-                            r'\text{K}]$'))
-        for i in range(2):
-            ax[i].set_xlim(*_TEMP_RANGE)
-            ax[i].set_ylim(*_DENSITY_RANGE)
-            ax[i].set_xlabel(r'$T\;[\text{K}]$')
-            ax[i].set_ylabel(r'$\rho\;[\text{kg}/\text{m}^3]$')
-        ax[0].set_title(f'Fitted (MAE = {mae}, RMSE = {rmse})')
-        ax[1].set_title(f'Uncertainty')
-        fig.suptitle('Thermal pressure coefficient against temperature and '
-                     'density')
-        fig.tight_layout()
-        fig.savefig(output_dir / 'thermal-press-coeff.png', **_SAVEFIG_PARAMS)
-        plt.close(fig)
-
-        print('Thermal pressure coefficient surface plotted in '
-              f'{elapsed_time(time_start_1)}.')
-
-    #-------------------------------------------------------------------------
-    # Plot uncertainty surface
-
-    time_start_1 = time.time()
-
-    xdfdx_unc = (fes.pressure_unc(V_plot, T_plot) * V_plot
-                 / (PRESSURE_CONVERSION * K_B * T_plot))
-    ydfdy_unc = fes.internal_energy_unc(V_plot, T_plot) / (K_B * T_plot)
-    unc_surface = np.sqrt((xdfdx_unc**2) + (ydfdy_unc**2))
-    vmax = np.nanmax(unc_surface)
-    levels = np.linspace(0.0, vmax, _N_PLOT_POINTS)
-
-    fig, ax = plt.subplots()
-    fig.set_size_inches(6.0, 4.0)
-    mask = np.isfinite(unc_surface)
-    art = ax.tricontourf(T_plot[mask], rho_plot[mask], unc_surface[mask],
-                         levels=levels, cmap='Reds', vmin=0.0, vmax=vmax)
-    fig.colorbar(art, ax=ax)
-    ax.set_xlim(*_TEMP_RANGE)
-    ax.set_ylim(*_DENSITY_RANGE)
-    ax.set_xlabel(r'$T\;[\text{K}]$')
-    ax.set_ylabel(r'$\rho\;[\text{kg}/\text{m}^3]$')
-    ax.set_title('Combined dimensionless uncertainty')
-    fig.savefig(output_dir / 'uncertainty.png', **_SAVEFIG_PARAMS)
-    plt.close(fig)
-
-    print(f'Uncertainty surface plotted in {elapsed_time(time_start_1)}.')
-
-    #-------------------------------------------------------------------------
-    # Plot isochores
-
-    time_start_1 = time.time()
-
-    x = np.linspace(0.0, 1.0, len(_ISOCHORE_DENSITIES))
-    colors = np.c_[x, 0.75 - (3.0 * ((x - 0.5)**2)), 1.0 - x]
-
-    fig, ax = plt.subplots(2, 2, layout='constrained')
-    fig.set_size_inches(9.0, 7.0)
-    for density, color, zorder in zip(_ISOCHORE_DENSITIES, colors, x):
+    def isochore(density):
         label = r'$\rho\,=\,' + f'{density:.0f}' + r'\,\text{kg}/\text{m}^3$'
         vol = WATER_MASS_DENSITY_CONVERSION / density
-        p_curve = fes.pressure(vol, T_range)
-        p_curve_err = 2.0 * fes.pressure_unc(vol, T_range)
-        Cv = fes.heat_capacity(vol, T_range)
-        Cv_err = 2.0 * fes.heat_capacity_unc(vol, T_range)
-        gamma = fes.thermal_pressure_coefficient(vol, T_range)
-        gamma_err = 2.0 * fes.thermal_pressure_coefficient_unc(vol, T_range)
-        beta = fes.compressibility(vol, T_range)
-        beta_err = 2.0 * fes.compressibility_unc(vol, T_range)
-        ax[0][0].fill_between(T_range, p_curve - p_curve_err,
-                              p_curve + p_curve_err, color=color, ec='none',
-                              alpha=0.3, zorder=zorder)
-        ax[0][0].plot(T_range, p_curve, '-', color=color, label=label,
-                      zorder=(1.0 + zorder))
-        ax[0][1].fill_between(T_range, Cv - Cv_err, Cv + Cv_err, color=color,
-                              ec='none', alpha=0.3, zorder=zorder)
-        ax[0][1].plot(T_range, Cv, '-', color=color, zorder=(1.0 + zorder))
-        ax[1][0].fill_between(T_range, gamma - gamma_err, gamma + gamma_err,
-                              color=color, ec='none', alpha=0.3,
-                              zorder=zorder)
-        ax[1][0].plot(T_range, gamma, '-', color=color, zorder=(1.0 + zorder))
-        ax[1][1].fill_between(T_range, beta - beta_err, beta + beta_err,
-                              color=color, ec='none', alpha=0.3,
-                              zorder=zorder)
-        ax[1][1].plot(T_range, beta, '-', color=color, zorder=(1.0 + zorder))
-    for i in range(2):
-        for j in range(2):
-            ax[i][j].set_xlim(*_TEMP_RANGE)
-            ax[i][j].set_xlabel(r'$T\;[\text{K}]$')
-    ax[0][0].set_ylim(*_PRESSURE_RANGE)
-    ax[0][0].set_ylabel(r'$p\;[\text{bar}]$')
-    ax[0][0].set_title('Pressure')
-    ax[0][1].set_ylim(*_HEAT_CAPACITY_RANGE)
-    ax[0][1].set_ylabel(r'$C_{V}\;[\text{eV}/\text{K}]$')
-    ax[0][1].set_title('Isochoric heat capacity')
-    ax[1][0].set_ylim(*_THERMAL_PRESSURE_RANGE)
-    ax[1][0].set_ylabel(r'$\gamma\;[\text{bar}/\text{K}]$')
-    ax[1][0].set_title('Isochoric thermal pressure coefficient')
-    ax[1][1].set_ylim(*_COMPRESSIBILITY_RANGE)
-    ax[1][1].set_ylabel(r'$\beta\;[\text{bar}^{-1}]$')
-    ax[1][1].set_title('Isothermal compressibility')
-    fig.suptitle('Isochores')
-    fig.legend(loc='outside right center')
-    fig.savefig(output_dir / 'isochores.png', **_SAVEFIG_PARAMS)
-    plt.close(fig)
+        return label, T_range, [
+            _curve(fes, 'pressure', vol, T_range),
+            _curve(fes, 'heat_capacity', vol, T_range),
+            _curve(fes, 'thermal_pressure_coefficient', vol, T_range),
+            _curve(fes, 'compressibility', vol, T_range),
+        ]
 
-    print(f'Isochores plotted in {elapsed_time(time_start_1)}.')
-
-    #-------------------------------------------------------------------------
-    # Plot isotherms
-
-    time_start_1 = time.time()
-
-    x = np.linspace(0.0, 1.0, len(_ISOTHERM_TEMPS))
-    colors = np.c_[x, 0.75 - (3.0 * ((x - 0.5)**2)), 1.0 - x]
-
-    fig, ax = plt.subplots(2, 2, layout='constrained')
-    fig.set_size_inches(9.0, 7.0)
-    for temp, color, zorder in zip(_ISOTHERM_TEMPS, colors, x):
+    def isotherm(temp):
         label = r'$T\,=\,' + f'{temp:.0f}' + r'\,\text{K}$'
         p_range = fes.pressure(V_range, temp)
         if np.all(np.isnan(p_range)):
-            continue
+            return None
         p_min = np.clip(np.nanmin(p_range) + 1.0, *_PRESSURE_RANGE)
         p_max = np.clip(np.nanmax(p_range) - 1.0, *_PRESSURE_RANGE)
         p_range = np.linspace(p_min, p_max, _N_PLOT_POINTS)
-        start_idx = np.argmin(np.abs(p_range))
-        volumes = np.full(_N_PLOT_POINTS, AMBIENT_VOLUME)
-        for j in range(start_idx, _N_PLOT_POINTS):
-            volumes[j:] = fes.volume_at_p(
-                p_range[j],
-                temp,
-                init_guess=volumes[j],
-            )
-            if np.isnan(volumes[j]):
-                break
-        for j in range(start_idx, 0, -1):
-            volumes[:j] = fes.volume_at_p(
-                p_range[j-1],
-                temp,
-                init_guess=volumes[j-1],
-            )
-            if np.isnan(volumes[j-1]):
-                break
-        densities = WATER_MASS_DENSITY_CONVERSION / volumes
-        gamma = fes.thermal_pressure_coefficient(volumes, temp)
-        gamma_err = 2.0 * fes.thermal_pressure_coefficient_unc(volumes, temp)
-        alpha = fes.thermal_expansion_coefficient(volumes, temp)
-        alpha_err = 2.0 * fes.thermal_expansion_coefficient_unc(volumes, temp)
-        beta = fes.compressibility(volumes, temp)
-        beta_err = 2.0 * fes.compressibility_unc(volumes, temp)
-        p_unc = 2.0 * fes.pressure_unc(volumes, temp)
-        volumes_err = np.abs(volumes * beta * p_unc)
-        densities_err = (WATER_MASS_DENSITY_CONVERSION * volumes_err
-                         / (volumes**2))
-        ax[0][0].fill_between(p_range, densities - densities_err,
-                              densities + densities_err, color=color,
-                              ec='none', alpha=0.3, zorder=zorder)
-        ax[0][0].plot(p_range, densities, '-', color=color, label=label,
-                      zorder=(1.0 + zorder))
-        ax[0][1].fill_between(p_range, gamma - gamma_err, gamma + gamma_err,
-                              color=color, ec='none', alpha=0.3,
-                              zorder=zorder)
-        ax[0][1].plot(p_range, gamma, '-', color=color, zorder=(1.0 + zorder))
-        ax[1][0].fill_between(p_range, alpha - alpha_err, alpha + alpha_err,
-                              color=color, ec='none', alpha=0.3,
-                              zorder=zorder)
-        ax[1][0].plot(p_range, alpha, '-', color=color, zorder=(1.0 + zorder))
-        ax[1][1].fill_between(p_range, beta - beta_err, beta + beta_err,
-                              color=color, ec='none', alpha=0.3,
-                              zorder=zorder)
-        ax[1][1].plot(p_range, beta, '-', color=color, zorder=(1.0 + zorder))
-    for i in range(2):
-        for j in range(2):
-            ax[i][j].set_xlim(*_PRESSURE_RANGE)
-            ax[i][j].set_xlabel(r'$p\;[\text{bar}]$')
-    ax[0][0].set_ylim(*_DENSITY_RANGE)
-    ax[0][0].set_ylabel(r'$\rho\;[\text{kg}/\text{m}^3]$')
-    ax[0][0].set_title('Density')
-    ax[0][1].set_ylim(*_THERMAL_PRESSURE_RANGE)
-    ax[0][1].set_ylabel(r'$\gamma\;[\text{bar}/\text{K}]$')
-    ax[0][1].set_title('Isochoric thermal pressure coefficient')
-    ax[1][0].set_ylim(*_THERMAL_EXPANSION_RANGE)
-    ax[1][0].set_ylabel(r'$\alpha\;[\text{K}^{-1}]$')
-    ax[1][0].set_title('Isobaric thermal expansion coefficient')
-    ax[1][1].set_ylim(*_COMPRESSIBILITY_RANGE)
-    ax[1][1].set_ylabel(r'$\beta\;[\text{bar}^{-1}]$')
-    ax[1][1].set_title('Isothermal compressibility')
-    fig.suptitle('Isotherms')
-    fig.legend(loc='outside right center')
-    fig.savefig(output_dir / 'isotherms.png', **_SAVEFIG_PARAMS)
-    plt.close(fig)
+        volumes = _trace_volumes(fes, p_range, temp,
+                                 np.argmin(np.abs(p_range)), AMBIENT_VOLUME)
+        beta = _curve(fes, 'compressibility', volumes, temp)
+        return label, p_range, [
+            _density_curve(fes, volumes, temp, beta[0]),
+            _curve(fes, 'thermal_pressure_coefficient', volumes, temp),
+            _curve(fes, 'thermal_expansion_coefficient', volumes, temp),
+            beta,
+        ]
 
-    print(f'Isotherms plotted in {elapsed_time(time_start_1)}.')
-
-    #-------------------------------------------------------------------------
-    # Plot isobars
-
-    time_start_1 = time.time()
-
-    x = np.linspace(0.0, 1.0, len(_ISOBAR_PRESSURES))
-    colors = np.c_[x, 0.75 - (3.0 * ((x - 0.5)**2)), 1.0 - x]
-
-    fig, ax = plt.subplots(2, 2, layout='constrained')
-    fig.set_size_inches(9.0, 7.0)
-    for press, color, zorder in zip(_ISOBAR_PRESSURES, colors, x):
+    def isobar(press):
         label = r'$p\,=\,' + f'{press:.0f}' + r'\,\text{bar}$'
-        start_idx = np.argmin(np.abs(T_range - AMBIENT_TEMPERATURE))
         init_volume = fes.volume_at_p(press, AMBIENT_TEMPERATURE,
                                       init_guess=AMBIENT_VOLUME)
         if np.isnan(init_volume):
-            continue
-        volumes = np.full(_N_PLOT_POINTS, init_volume)
-        for j in range(start_idx, _N_PLOT_POINTS):
-            volumes[j:] = fes.volume_at_p(
-                press,
-                T_range[j],
-                init_guess=volumes[j],
-            )
-            if np.isnan(volumes[j]):
-                break
-        for j in range(start_idx, 0, -1):
-            volumes[:j] = fes.volume_at_p(
-                press,
-                T_range[j-1],
-                init_guess=volumes[j-1],
-            )
-            if np.isnan(volumes[j-1]):
-                break
-        densities = WATER_MASS_DENSITY_CONVERSION / volumes
-        Cp = fes.isobaric_heat_capacity(volumes, T_range)
-        Cp_err = 2.0 * fes.isobaric_heat_capacity_unc(volumes, T_range)
-        alpha = fes.thermal_expansion_coefficient(volumes, T_range)
-        alpha_err = 2.0 * fes.thermal_expansion_coefficient_unc(volumes,
-                                                                T_range)
-        beta = fes.compressibility(volumes, T_range)
-        beta_err = 2.0 * fes.compressibility_unc(volumes, T_range)
-        p_unc = 2.0 * fes.pressure_unc(volumes, T_range)
-        volumes_err = np.abs(volumes * beta * p_unc)
-        densities_err = (WATER_MASS_DENSITY_CONVERSION * volumes_err
-                         / (volumes**2))
-        ax[0][0].fill_between(T_range, densities - densities_err,
-                              densities + densities_err, color=color,
-                              ec='none', alpha=0.3, zorder=zorder)
-        ax[0][0].plot(T_range, densities, '-', color=color, label=label,
-                      zorder=(1.0 + zorder))
-        ax[0][1].fill_between(T_range, Cp - Cp_err, Cp + Cp_err, color=color,
-                              ec='none', alpha=0.3, zorder=zorder)
-        ax[0][1].plot(T_range, Cp, '-', color=color, zorder=(1.0 + zorder))
-        ax[1][0].fill_between(T_range, alpha - alpha_err, alpha + alpha_err,
-                              color=color, ec='none', alpha=0.3,
-                              zorder=zorder)
-        ax[1][0].plot(T_range, alpha, '-', color=color, zorder=(1.0 + zorder))
-        ax[1][1].fill_between(T_range, beta - beta_err, beta + beta_err,
-                              color=color, ec='none', alpha=0.3,
-                              zorder=zorder)
-        ax[1][1].plot(T_range, beta, '-', color=color, zorder=(1.0 + zorder))
-    for i in range(2):
-        for j in range(2):
-            ax[i][j].set_xlim(*_TEMP_RANGE)
-            ax[i][j].set_xlabel(r'$T\;[\text{K}]$')
-    ax[0][0].set_ylim(*_DENSITY_RANGE)
-    ax[0][0].set_ylabel(r'$\rho\;[\text{kg}/\text{m}^3]$')
-    ax[0][0].set_title('Density')
-    ax[0][1].set_ylim(*_HEAT_CAPACITY_RANGE)
-    ax[0][1].set_ylabel(r'$C_{p}\;[\text{eV}/\text{K}]$')
-    ax[0][1].set_title('Isobaric heat capacity')
-    ax[1][0].set_ylim(*_THERMAL_EXPANSION_RANGE)
-    ax[1][0].set_ylabel(r'$\alpha\;[\text{K}^{-1}]$')
-    ax[1][0].set_title('Isobaric thermal expansion coefficient')
-    ax[1][1].set_ylim(*_COMPRESSIBILITY_RANGE)
-    ax[1][1].set_ylabel(r'$\beta\;[\text{bar}^{-1}]$')
-    ax[1][1].set_title('Isothermal compressibility')
-    fig.suptitle('Isobars')
-    fig.legend(loc='outside right center')
-    fig.savefig(output_dir / 'isobars.png', **_SAVEFIG_PARAMS)
-    plt.close(fig)
+            return None
+        volumes = _trace_volumes(
+            fes, press, T_range,
+            np.argmin(np.abs(T_range - AMBIENT_TEMPERATURE)), init_volume,
+        )
+        beta = _curve(fes, 'compressibility', volumes, T_range)
+        return label, T_range, [
+            _density_curve(fes, volumes, T_range, beta[0]),
+            _curve(fes, 'isobaric_heat_capacity', volumes, T_range),
+            _curve(fes, 'thermal_expansion_coefficient', volumes, T_range),
+            beta,
+        ]
 
-    print(f'Isobars plotted in {elapsed_time(time_start_1)}.')
+    families = [
+        ('Isochores', _ISOCHORE_DENSITIES, isochore, T_label, _TEMP_RANGE, [
+            ('Pressure', p_label, _PRESSURE_RANGE),
+            ('Isochoric heat capacity', r'$C_{V}\;[\text{eV}/\text{K}]$',
+             _HEAT_CAPACITY_RANGE),
+            gamma_panel,
+            beta_panel,
+        ]),
+        ('Isotherms', _ISOTHERM_TEMPS, isotherm, p_label, _PRESSURE_RANGE, [
+            density_panel,
+            gamma_panel,
+            alpha_panel,
+            beta_panel,
+        ]),
+        ('Isobars', _ISOBAR_PRESSURES, isobar, T_label, _TEMP_RANGE, [
+            density_panel,
+            ('Isobaric heat capacity', r'$C_{p}\;[\text{eV}/\text{K}]$',
+             _HEAT_CAPACITY_RANGE),
+            alpha_panel,
+            beta_panel,
+        ]),
+    ]
+    for name, values, make_curves, xlabel, xlim, panels in families:
+        with timed(f'{name} plotted'):
+            _plot_curve_family(
+                values, make_curves, panels, xlabel, xlim, name,
+                output_dir / f'{name.lower()}.png',
+            )
 
     print(f'Program complete in {elapsed_time(time_start_0)}.')
 
