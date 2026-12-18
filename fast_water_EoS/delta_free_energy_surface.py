@@ -400,7 +400,7 @@ class DeltaFreeEnergySurface(_FES):
             return self._baseline.heat_capacity_unc(V, T)
         stdev = self._committee.std(x, y, [(0, 2),],
                                     lambda x, y, ddfdyy: ddfdyy)
-        result = -K_B * (y**2) * stdev
+        result = K_B * (y**2) * stdev
         total = _sq_sum(result, self._baseline.heat_capacity_unc(V, T))
         return np.where(mask, self._unc_multiplier * total, np.nan)
     

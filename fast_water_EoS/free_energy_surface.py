@@ -419,7 +419,7 @@ class FreeEnergySurface(_FES):
         mask, x, y, V, T = self._mask_and_cast_to_xy(V, T)
         stdev = self._committee_unc(x, y, [(0, 2),],
                                     lambda x, y, ddfdyy: ddfdyy)
-        result = -K_B * (y**2) * stdev
+        result = K_B * (y**2) * stdev
         return np.where(mask, np.abs(result), np.nan)
     
 
