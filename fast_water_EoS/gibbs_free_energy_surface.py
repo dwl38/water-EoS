@@ -4,7 +4,7 @@ from ._fes import _FES
 from .func import FITTING_TAGS
 from .func.bspline import BSpline
 from .constants import K_B, PRESSURE_CONVERSION
-from .misc import broadcast_and_flatten
+from .misc import broadcast_and_flatten, geom_mean
 
 
 class GibbsFreeEnergySurface:
@@ -103,15 +103,18 @@ class GibbsFreeEnergySurface:
         H_test_err = fes.enthalpy_unc(V_test, T_test)
         idx = (((np.isfinite(p_test) & np.isfinite(p_test_err))
                 & (np.isfinite(G_test) & np.isfinite(G_test_err)))
-               & (beta_test > 0.0))
+               & ((np.isfinite(H_test) & np.isfinite(H_test_err))
+                  & (beta_test > 0.0)))
         p, T = p_test[idx], T_test[idx]
         beta, p_err = beta_test[idx], p_test_err[idx]
         G, G_err = G_test[idx], G_test_err[idx]
         H, H_err = H_test[idx], H_test_err[idx]
         V = V_test[idx]
         V_err = V * beta * p_err
-        G_err = np.sqrt((G_err**2) + ((V_err / beta)**2))
-        H_err = np.sqrt((H_err**2) + ((V_err / beta)**2))
+        G_err = np.sqrt((G_err**2)
+                        + ((V_err / (PRESSURE_CONVERSION * beta))**2))
+        H_err = np.sqrt((H_err**2)
+                        + ((V_err / (PRESSURE_CONVERSION * beta))**2))
         x = p / self._p_ref
         y = self._T_ref / T
         try:
@@ -162,10 +165,18 @@ class GibbsFreeEnergySurface:
         )
 
         self._N_models = int(N_models)
+        self._unc_multiplier = 1.0
         if self._N_models > 0:
             self._committee = self.g.get_bootstrap_committee(
                 np.random.default_rng(82901), self._N_models
             )
+            a = geom_mean(G_err / self.gibbs_free_energy_unc(p, T))
+            b = geom_mean(V_err / self.volume_unc(p, T))
+            c = geom_mean(H_err / self.enthalpy_unc(p, T))
+            print(f'a = {a}')
+            print(f'b = {b}')
+            print(f'c = {c}')
+            self._unc_multiplier = max(geom_mean([a, b, c]), 1.0)
         else:
             self._committee = None
 
@@ -176,6 +187,7 @@ class GibbsFreeEnergySurface:
             prefix + 'N_models': int(self._N_models),
             prefix + 'p_ref': float(self._p_ref),
             prefix + 'T_ref': float(self._T_ref),
+            prefix + 'unc_multiplier': float(self._unc_multiplier),
         }
         if self._convex_hull_eqns is not None:
             params[prefix + 'convex_hull_eqns'] = self._convex_hull_eqns
@@ -187,6 +199,7 @@ class GibbsFreeEnergySurface:
         self._N_models = int(params[prefix + 'N_models'])
         self._p_ref = float(params[prefix + 'p_ref'])
         self._T_ref = float(params[prefix + 'T_ref'])
+        self._unc_multiplier = float(params[prefix + 'unc_multiplier'])
         if (prefix + 'convex_hull_eqns') in params:
             self._convex_hull_eqns = params[prefix + 'convex_hull_eqns']
         else:
@@ -229,7 +242,7 @@ class GibbsFreeEnergySurface:
     def _committee_unc(self, x, y, derivs, func):
         if self._committee is None:
             return np.zeros_like(x)
-        return self._committee.std(x, y, derivs, func)
+        return self._unc_multiplier * self._committee.std(x, y, derivs, func)
 
 
     def free_energy(self, p, T):
