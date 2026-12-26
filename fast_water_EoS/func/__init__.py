@@ -33,8 +33,9 @@ FITTING_TAGS = {
     'f': 0,
     'xdfdx': 1,
     'ydfdy': 2,
-    'y2ddfdyy': 3,
-    'xdfdx-xyddfdxy': 4,
+    'x2ddfdxx': 3,
+    'y2ddfdyy': 4,
+    'xdfdx-xyddfdxy': 5,
 }
 """Integer tags indicating which data type to fit to."""
 

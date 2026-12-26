@@ -5,6 +5,7 @@ from .func import FITTING_TAGS
 from .func.bspline import BSpline
 from .constants import K_B, PRESSURE_CONVERSION
 from .misc import broadcast_and_flatten, geom_mean
+from .delta_free_energy_surface import _sq_sum
 
 
 class GibbsFreeEnergySurface:
@@ -96,29 +97,44 @@ class GibbsFreeEnergySurface:
         # Calculate points to fit to
         p_test = fes.pressure(V_test, T_test)
         p_test_err = fes.pressure_unc(V_test, T_test)
-        beta_test = fes.compressibility(V_test, T_test)
         G_test = fes.gibbs_free_energy(V_test, T_test)
         G_test_err = fes.gibbs_free_energy_unc(V_test, T_test)
         H_test = fes.enthalpy(V_test, T_test)
         H_test_err = fes.enthalpy_unc(V_test, T_test)
-        idx = (((np.isfinite(p_test) & np.isfinite(p_test_err))
-                & (np.isfinite(G_test) & np.isfinite(G_test_err)))
-               & ((np.isfinite(H_test) & np.isfinite(H_test_err))
-                  & (beta_test > 0.0)))
-        p, T = p_test[idx], T_test[idx]
-        beta, p_err = beta_test[idx], p_test_err[idx]
+        Cp_test = fes.isobaric_heat_capacity(V_test, T_test)
+        Cp_test_err = fes.isobaric_heat_capacity_unc(V_test, T_test)
+        alpha_test = fes.thermal_expansion_coefficient(V_test, T_test)
+        alpha_test_err = fes.thermal_expansion_coefficient_unc(V_test, T_test)
+        beta_test = fes.compressibility(V_test, T_test)
+        beta_test_err = fes.compressibility_unc(V_test, T_test)
+        idx = (((np.isfinite(p_test) & np.isfinite(G_test))
+                & (np.isfinite(H_test) & np.isfinite(Cp_test)))
+               & (np.isfinite(alpha_test) & (beta_test > 0.0)))
+        V, T = V_test[idx], T_test[idx]
+        p, p_err = p_test[idx], p_test_err[idx]
         G, G_err = G_test[idx], G_test_err[idx]
         H, H_err = H_test[idx], H_test_err[idx]
-        V = V_test[idx]
+        Cp, Cp_err = Cp_test[idx], Cp_test_err[idx]
+        alpha, alpha_err = alpha_test[idx], alpha_test_err[idx]
+        beta, beta_err = beta_test[idx], beta_test_err[idx]
         V_err = V * beta * p_err
-        G_err = np.sqrt((G_err**2)
-                        + ((V_err / (PRESSURE_CONVERSION * beta))**2))
-        H_err = np.sqrt((H_err**2)
-                        + ((V_err / (PRESSURE_CONVERSION * beta))**2))
+        G_err = _sq_sum(G_err, V * p_err / PRESSURE_CONVERSION)
+        H_err = _sq_sum(H_err, V * p_err / PRESSURE_CONVERSION)
         x = p / self._p_ref
         y = self._T_ref / T
         try:
             points = np.column_stack([x, y])
+            triangulation = Delaunay(points)
+            s = triangulation.simplices
+            p0, p1, p2 = points[s[:,0]], points[s[:,1]], points[s[:,2]]
+            areas = 0.5 * np.abs(
+                (((p1[:,0] - p0[:,0]) * (p2[:,1] - p0[:,1]))
+                 - ((p2[:,0] - p0[:,0]) * (p1[:,1] - p0[:,1]))),
+            )
+            weights = np.zeros(points.shape[0], dtype=float)
+            for k in range(3):
+                np.add.at(weights, s[:,k], areas / 3.0)
+            self._H_offset = float(np.dot(weights, H) / np.sum(weights))
             edges = Delaunay(points).convex_hull
             edge_vec = points[edges[:,1]] - points[edges[:,0]]
             normals = np.column_stack([edge_vec[:,1], -edge_vec[:,0]])
@@ -130,15 +146,16 @@ class GibbsFreeEnergySurface:
             offsets[sign_flip] *= -1
             self._convex_hull_eqns = np.column_stack([normals, offsets])
         except QhullError:
+            self._H_offset = float(np.nanmean(H))
             self._convex_hull_eqns = None
 
         # Set fixed knots
-        target_knot_spacing = ((x_max - x_min)
+        target_knot_spacing = ((fes.f._xknots.max() - fes.f._xknots.min())
                                / (np.unique(fes.f._xknots).shape[0] - 1))
         x_min, x_max = np.min(x), np.max(x)
         l_end_knots = np.full(5, x_min - (1e-9 * (x_max - x_min)))
         r_end_knots = np.full(5, x_max + (1e-9 * (x_max - x_min)))
-        N_interior_knots = round((x_max - x_min) / target_knot_spacing) - 1
+        N_interior_knots = round(3. * (x_max - x_min) / target_knot_spacing)
         if N_interior_knots <= 0:
             xknots = np.concat([l_end_knots, r_end_knots])
         else:
@@ -146,22 +163,48 @@ class GibbsFreeEnergySurface:
             interior = np.unique(np.quantile(x, q))
             interior = interior[(interior > x_min) & (interior < x_max)]
             xknots = np.concat([l_end_knots, interior, r_end_knots])
+        target_knot_spacing = ((fes.f._yknots.max() - fes.f._yknots.min())
+                               / (np.unique(fes.f._yknots).shape[0] - 1))
+        y_min, y_max = np.min(y), np.max(y)
+        l_end_knots = np.full(5, y_min - (1e-9 * (y_max - y_min)))
+        r_end_knots = np.full(5, y_max + (1e-9 * (y_max - y_min)))
+        N_interior_knots = round(3. * (y_max - y_min) / target_knot_spacing)
+        if N_interior_knots <= 0:
+            yknots = np.concat([l_end_knots, r_end_knots])
+        else:
+            q = np.arange(1, N_interior_knots + 1) / (N_interior_knots + 1)
+            interior = np.unique(np.quantile(y, q))
+            interior = interior[(interior > y_min) & (interior < y_max)]
+            yknots = np.concat([l_end_knots, interior, r_end_knots])
 
         # Fit model
-        g, g_err = G / (K_B * T), G_err / (K_B * T)
+        g, g_err = (G - self._H_offset) / (K_B * T), G_err / (K_B * T)
         xdgdx = p * V / (PRESSURE_CONVERSION * K_B * T)
         xdgdx_err = p * V_err / (PRESSURE_CONVERSION * K_B * T)
-        ydgdy, ydgdy_err = H / (K_B * T), H_err / (K_B * T)
+        ydgdy = (H - self._H_offset) / (K_B * T)
+        ydgdy_err = H_err / (K_B * T)
+        x2ddfdxx = -beta * (p**2) * V / (PRESSURE_CONVERSION * K_B * T)
+        x2ddfdxx_err = (_sq_sum(beta_err * V, beta * V_err) * (p**2)
+                        / (PRESSURE_CONVERSION * K_B * T))
+        y2ddfdyy, y2ddfdyy_err = -Cp / K_B, Cp_err / K_B
+        xdfdxmxyddfdxy = alpha * p * V / (PRESSURE_CONVERSION * K_B)
+        xdfdxmxyddfdxy_err = (_sq_sum(alpha_err * V, alpha * V_err) * p
+                              / (PRESSURE_CONVERSION * K_B))
         N_points = x.shape[0]
-        self.g = BSpline(knots=(xknots, fes.f._yknots))
+        self.g = BSpline(knots=(xknots, yknots))
         self.g.fit(
-            np.concat([x, x, x], axis=0),
-            np.concat([y, y, y], axis=0),
-            np.concat([g, xdgdx, ydgdy], axis=0),
-            np.concat([g_err, xdgdx_err, ydgdy_err], axis=0),
+            np.concat([x, x, x, x, x, x], axis=0),
+            np.concat([y, y, y, y, y, y], axis=0),
+            np.concat([g, xdgdx, ydgdy, x2ddfdxx, y2ddfdyy,
+                       xdfdxmxyddfdxy], axis=0),
+            np.concat([g_err, xdgdx_err, ydgdy_err, x2ddfdxx_err,
+                       y2ddfdyy_err, xdfdxmxyddfdxy_err], axis=0),
             (([FITTING_TAGS['f'],] * N_points)
              + ([FITTING_TAGS['xdfdx'],] * N_points)
-             + ([FITTING_TAGS['ydfdy'],] * N_points)),
+             + ([FITTING_TAGS['ydfdy'],] * N_points)
+             + ([FITTING_TAGS['x2ddfdxx'],] * N_points)
+             + ([FITTING_TAGS['y2ddfdyy'],] * N_points)
+             + ([FITTING_TAGS['xdfdx-xyddfdxy'],] * N_points)),
         )
 
         self._N_models = int(N_models)
@@ -170,13 +213,11 @@ class GibbsFreeEnergySurface:
             self._committee = self.g.get_bootstrap_committee(
                 np.random.default_rng(82901), self._N_models
             )
-            a = geom_mean(G_err / self.gibbs_free_energy_unc(p, T))
-            b = geom_mean(V_err / self.volume_unc(p, T))
-            c = geom_mean(H_err / self.enthalpy_unc(p, T))
-            print(f'a = {a}')
-            print(f'b = {b}')
-            print(f'c = {c}')
-            self._unc_multiplier = max(geom_mean([a, b, c]), 1.0)
+            a = geom_mean(V_err / self.volume_unc(p, T))
+            b = geom_mean(Cp_err / self.isobaric_heat_capacity_unc(p, T))
+            c = geom_mean(alpha_err / self.thermal_expansion_coefficient_unc(p, T))
+            d = geom_mean(beta_err / self.compressibility_unc(p, T))
+            self._unc_multiplier = max(geom_mean([a, b, c, d]), 1.0)
         else:
             self._committee = None
 
@@ -187,6 +228,7 @@ class GibbsFreeEnergySurface:
             prefix + 'N_models': int(self._N_models),
             prefix + 'p_ref': float(self._p_ref),
             prefix + 'T_ref': float(self._T_ref),
+            prefix + 'H_offset': float(self._H_offset),
             prefix + 'unc_multiplier': float(self._unc_multiplier),
         }
         if self._convex_hull_eqns is not None:
@@ -199,6 +241,7 @@ class GibbsFreeEnergySurface:
         self._N_models = int(params[prefix + 'N_models'])
         self._p_ref = float(params[prefix + 'p_ref'])
         self._T_ref = float(params[prefix + 'T_ref'])
+        self._H_offset = float(params[prefix + 'H_offset'])
         self._unc_multiplier = float(params[prefix + 'unc_multiplier'])
         if (prefix + 'convex_hull_eqns') in params:
             self._convex_hull_eqns = params[prefix + 'convex_hull_eqns']
@@ -248,7 +291,7 @@ class GibbsFreeEnergySurface:
     def free_energy(self, p, T):
         mask, x, y, p, T = self._mask_and_cast_to_xy(p, T)
         g, dgdx = self.g.eval_derivs(x, y, [(0, 0), (1, 0)])
-        result = K_B * T * (g - (x * dgdx))
+        result = (K_B * T * (g - (x * dgdx))) + self._H_offset
         return np.where(mask, result, np.nan)
 
 
@@ -264,11 +307,11 @@ class GibbsFreeEnergySurface:
     def internal_energy(self, p, T):
         mask, x, y, p, T = self._mask_and_cast_to_xy(p, T)
         dgdx, dgdy = self.g.eval_derivs(x, y, [(1, 0), (0, 1)])
-        result = K_B * T * ((y * dgdy) - (x * dgdx))
+        result = (K_B * T * ((y * dgdy) - (x * dgdx))) + self._H_offset
         return np.where(mask, result, np.nan)
         
 
-    def internal_energy_unc(self, V, T):
+    def internal_energy_unc(self, p, T):
         mask, x, y, p, T = self._mask_and_cast_to_xy(p, T)
         def func(x, y, dgdx, dgdy):
             return (y * dgdy) - (x * dgdx)
@@ -279,7 +322,7 @@ class GibbsFreeEnergySurface:
 
     def enthalpy(self, p, T):
         mask, x, y, p, T = self._mask_and_cast_to_xy(p, T)
-        result = K_B * T * y * self.g.dfdy(x, y)
+        result = (K_B * T * y * self.g.dfdy(x, y)) + self._H_offset
         return np.where(mask, result, np.nan)
         
 
@@ -292,7 +335,7 @@ class GibbsFreeEnergySurface:
 
     def gibbs_free_energy(self, p, T):
         mask, x, y, p, T = self._mask_and_cast_to_xy(p, T)
-        result = K_B * T * self.g.f(x, y)
+        result = (K_B * T * self.g.f(x, y)) + self._H_offset
         return np.where(mask, result, np.nan)
 
 

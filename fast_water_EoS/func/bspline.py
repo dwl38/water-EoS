@@ -329,6 +329,16 @@ class BSpline(ParameterizableFunc):
                                               self._yknots, self._py - 1)
                 A_mat[idx,:,:] = (y[idx,None,None] * x_basis.T[:,:,None]
                                   * y_basis_dy.T[:,None,:])
+            elif tag == FITTING_TAGS['x2ddfdxx']:
+                Dx = self._diff_x(np.eye(nx), self._px)
+                Dxx = self._diff_x(Dx, self._px - 1).T
+                x_basis_dxx = Dxx @ basis_dense(np.ascontiguousarray(x[idx]),
+                                                self._xknots, self._px - 2)
+                y_basis = basis_dense(np.ascontiguousarray(y[idx]),
+                                      self._yknots, self._py)
+                A_mat[idx,:,:] = ((x**2)[idx,None,None]
+                                  * x_basis_dxx.T[:,:,None]
+                                  * y_basis.T[:,None,:])
             elif tag == FITTING_TAGS['y2ddfdyy']:
                 Dy = self._diff_y(np.eye(ny), self._py)
                 Dyy = self._diff_y(Dy, self._py - 1)
@@ -536,7 +546,7 @@ class BSpline(ParameterizableFunc):
         b_norm = data / data_err
         Q_norm = self._get_penalty_matrix()
 
-        best_fit, regularizer, chi_sq = solve_regularized_lstsq(
+        best_fit, regularizer, _ = solve_regularized_lstsq(
             A_norm, b_norm, Q_norm,
         )
 
