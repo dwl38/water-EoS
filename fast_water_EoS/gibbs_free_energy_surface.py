@@ -30,8 +30,8 @@ class GibbsFreeEnergySurface:
     fes : instance of FreeEnergySurface or DeltaFreeEnergySurface
         The equation of state `F(V, T)`, to derive `G(p, T)` from.
     p_min : float, optional
-        Lower-bound pressure to construct `G(p, T)` on, in bar; must be
-        positive. Defaults to 1e-5.
+        Lower-bound pressure to construct `G(p, T)` on, in bar. Defaults to
+        0.0.
     p_max : float, optional
         Upper-bound pressure to construct `G(p, T)` on, in bar. Defaults to
         1e+5.
@@ -40,7 +40,7 @@ class GibbsFreeEnergySurface:
         model uncertainties. Defaults to 200.
     N_testpoints : int, optional
         Resolution of testpoints to evaluate `fes` at, along each axis.
-        Defaults to 200.
+        Defaults to 300.
 
     Notes
     -----
@@ -61,11 +61,25 @@ class GibbsFreeEnergySurface:
     - Input points lying outside of the region of validity will return NaN.
     """
 
-    def __init__(self, fes: _FES, p_min: float = 1e-5, p_max: float = 1e+5,
-                 N_models: int = 200, N_testpoints: int = 200):
+    def __init__(
+            self,
+            fes: _FES = None,
+            p_min: float = 0.0,
+            p_max: float = 1e+5,
+            N_models: int = 200,
+            N_testpoints: int = 300
+        ):
+
+        if fes is None:
+            self._p_ref = 1.0
+            self._T_ref = 300.0
+            self._N_models = 0
+            self._H_offset = 0.0
+            self._unc_multiplier = 1.0
+            self._convex_hull_eqns = None
+            self.g = None
+            return
         
-        if p_min <= 0.0:
-            raise RuntimeError('p_min must be positive!')
         if p_min >= p_max:
             raise RuntimeError('p_min must be smaller than p_max!')
         if N_testpoints < 5:
@@ -191,7 +205,7 @@ class GibbsFreeEnergySurface:
         xdfdxmxyddfdxy_err = (_sq_sum(alpha_err * V, alpha * V_err) * p
                               / (PRESSURE_CONVERSION * K_B))
         N_points = x.shape[0]
-        self.g = BSpline(knots=(xknots, yknots))
+        self.g = BSpline(reg_orders=-1, knots=(xknots, yknots))
         self.g.fit(
             np.concat([x, x, x, x, x, x], axis=0),
             np.concat([y, y, y, y, y, y], axis=0),
