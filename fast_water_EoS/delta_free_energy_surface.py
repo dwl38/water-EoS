@@ -11,10 +11,6 @@ from .surface_utils import (hull_equations, area_weighted_mean, in_hull,
                             uncertainty_multiplier)
 
 
-def _sq_sum(a, b):
-    return np.sqrt((a**2) + (b**2))
-
-
 class DeltaFreeEnergySurface(_FES):
     """Represents a delta-model free energy surface `F(V, T)`, added as a
     perturbation above some known baseline. The fit is performed in terms of
@@ -98,10 +94,14 @@ class DeltaFreeEnergySurface(_FES):
         delta_gamma = (gamma
                        - self._baseline.thermal_pressure_coefficient(V, T))
 
-        delta_p_err = _sq_sum(p_err, self._baseline.pressure_unc(V, T))
-        delta_U_err = _sq_sum(U_err, self._baseline.internal_energy_unc(V, T))
-        delta_Cv_err = _sq_sum(Cv_err, self._baseline.heat_capacity_unc(V, T))
-        delta_gamma_err = _sq_sum(
+        delta_p_err = np.hypot(p_err, self._baseline.pressure_unc(V, T))
+        delta_U_err = np.hypot(
+            U_err, self._baseline.internal_energy_unc(V, T),
+        )
+        delta_Cv_err = np.hypot(
+            Cv_err, self._baseline.heat_capacity_unc(V, T),
+        )
+        delta_gamma_err = np.hypot(
             gamma_err, self._baseline.thermal_pressure_coefficient_unc(V, T),
         )
 
@@ -262,7 +262,7 @@ class DeltaFreeEnergySurface(_FES):
             return self._baseline.free_energy_unc(V, T)
         stdev = self._committee.std(x, y, [(0, 0),], lambda x, y, f: f)
         result = K_B * T * stdev
-        total = _sq_sum(result, self._baseline.free_energy_unc(V, T))
+        total = np.hypot(result, self._baseline.free_energy_unc(V, T))
         return np.where(mask, self._unc_multiplier * total, np.nan)
         
 
@@ -279,7 +279,7 @@ class DeltaFreeEnergySurface(_FES):
             return self._baseline.internal_energy_unc(V, T)
         stdev = self._committee.std(x, y, [(0, 1),], lambda x, y, dfdy: dfdy)
         result = K_B * T * y * stdev
-        total = _sq_sum(result, self._baseline.internal_energy_unc(V, T))
+        total = np.hypot(result, self._baseline.internal_energy_unc(V, T))
         return np.where(mask, self._unc_multiplier * total, np.nan)
         
 
@@ -299,7 +299,7 @@ class DeltaFreeEnergySurface(_FES):
             return (x * dfdx) + (y * dfdy)
         stdev = self._committee.std(x, y, [(1, 0), (0, 1)], func)
         result = K_B * T * stdev
-        total = _sq_sum(result, self._baseline.enthalpy_unc(V, T))
+        total = np.hypot(result, self._baseline.enthalpy_unc(V, T))
         return np.where(mask, self._unc_multiplier * total, np.nan)
 
 
@@ -319,7 +319,7 @@ class DeltaFreeEnergySurface(_FES):
             x, y, [(0, 0), (1, 0)], lambda x, y, f, dfdx: f + (x * dfdx),
         )
         result = K_B * T * stdev
-        total = _sq_sum(result, self._baseline.gibbs_free_energy_unc(V, T))
+        total = np.hypot(result, self._baseline.gibbs_free_energy_unc(V, T))
         return np.where(mask, self._unc_multiplier * total, np.nan)
 
 
@@ -339,7 +339,7 @@ class DeltaFreeEnergySurface(_FES):
             x, y, [(0, 0), (0, 1)], lambda x, y, f, dfdy: (y * dfdy) - f,
         )
         result = K_B * stdev
-        total = _sq_sum(result, self._baseline.entropy_unc(V, T))
+        total = np.hypot(result, self._baseline.entropy_unc(V, T))
         return np.where(mask, self._unc_multiplier * total, np.nan)
     
 
@@ -356,7 +356,7 @@ class DeltaFreeEnergySurface(_FES):
             return self._baseline.pressure_unc(V, T)
         stdev = self._committee.std(x, y, [(1, 0),], lambda x, y, dfdx: dfdx)
         result = PRESSURE_CONVERSION * K_B * T * x * stdev / V
-        total = _sq_sum(result, self._baseline.pressure_unc(V, T))
+        total = np.hypot(result, self._baseline.pressure_unc(V, T))
         return np.where(mask, self._unc_multiplier * total, np.nan)
 
 
@@ -374,7 +374,7 @@ class DeltaFreeEnergySurface(_FES):
         stdev = self._committee.std(x, y, [(0, 2),],
                                     lambda x, y, ddfdyy: ddfdyy)
         result = K_B * (y**2) * stdev
-        total = _sq_sum(result, self._baseline.heat_capacity_unc(V, T))
+        total = np.hypot(result, self._baseline.heat_capacity_unc(V, T))
         return np.where(mask, self._unc_multiplier * total, np.nan)
     
 
@@ -406,7 +406,7 @@ class DeltaFreeEnergySurface(_FES):
             lambda x, y, dfdx, ddfdxy: x * (dfdx - (y * ddfdxy)),
         )
         result = PRESSURE_CONVERSION * K_B * stdev / V
-        total = _sq_sum(
+        total = np.hypot(
             result,
             self._baseline.thermal_pressure_coefficient_unc(V, T),
         )
@@ -436,7 +436,7 @@ class DeltaFreeEnergySurface(_FES):
         pressure coefficient, assuming that these are uncorrelated. This
         assumption generally (but not always) produces a pessimistic
         overestimate."""
-        return _sq_sum(
+        return np.hypot(
             (self.compressibility_unc(V, T)
              * self.thermal_pressure_coefficient(V, T)),
             (self.compressibility(V, T)
@@ -473,9 +473,9 @@ class DeltaFreeEnergySurface(_FES):
         beta_unc = self.compressibility_unc(V, T)
         gamma = self.thermal_pressure_coefficient(V, T)
         gamma_unc = self.thermal_pressure_coefficient_unc(V, T)
-        part2_err = _sq_sum(gamma * beta_unc, 2.0 * beta * gamma_unc)
+        part2_err = np.hypot(gamma * beta_unc, 2.0 * beta * gamma_unc)
         part2_err *= V * T * gamma / PRESSURE_CONVERSION
-        return _sq_sum(cv_unc, part2_err)
+        return np.hypot(cv_unc, part2_err)
     
 
     def isothermal_bulk_modulus(self, V, T):
@@ -496,7 +496,7 @@ class DeltaFreeEnergySurface(_FES):
             lambda x, y, dfdx, ddfdxx: ((2. * dfdx) + (x * ddfdxx)) * x,
         )
         result = PRESSURE_CONVERSION * K_B * T * stdev / V
-        total = _sq_sum(
+        total = np.hypot(
             result,
             self._baseline.isothermal_bulk_modulus_unc(V, T),
         )
@@ -533,9 +533,9 @@ class DeltaFreeEnergySurface(_FES):
         kappa_T_unc = self.isothermal_bulk_modulus_unc(V, T)
         gamma = self.thermal_pressure_coefficient(V, T)
         gamma_unc = self.thermal_pressure_coefficient_unc(V, T)
-        part2_err = _sq_sum(2.0 * gamma_unc, gamma * cv_unc / cv)
+        part2_err = np.hypot(2.0 * gamma_unc, gamma * cv_unc / cv)
         part2_err *= V * T * gamma / (cv * PRESSURE_CONVERSION)
-        return _sq_sum(kappa_T_unc, part2_err)
+        return np.hypot(kappa_T_unc, part2_err)
     
 
     def volume_at_p(self, p, T, *, init_guess=None, tol=1.e-12,

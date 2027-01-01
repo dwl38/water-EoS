@@ -7,7 +7,6 @@ from .constants import K_B, PRESSURE_CONVERSION
 from .misc import broadcast_and_flatten
 from .surface_utils import (hull_equations, area_weighted_mean, in_hull,
                             uncertainty_multiplier)
-from .delta_free_energy_surface import _sq_sum
 
 
 _X_REFINEMENT = 6
@@ -291,8 +290,8 @@ class GibbsFreeEnergySurface:
         alpha, alpha_err = alpha_test[idx], alpha_test_err[idx]
         beta, beta_err = beta_test[idx], beta_test_err[idx]
         V_err = V * beta * p_err
-        G_err = _sq_sum(G_err, V * p_err / PRESSURE_CONVERSION)
-        H_err = _sq_sum(H_err, V * p_err / PRESSURE_CONVERSION)
+        G_err = np.hypot(G_err, V * p_err / PRESSURE_CONVERSION)
+        H_err = np.hypot(H_err, V * p_err / PRESSURE_CONVERSION)
         x = p / self._p_ref
         y = self._T_ref / T
         try:
@@ -313,12 +312,12 @@ class GibbsFreeEnergySurface:
         ydgdy = (H - self._H_offset) / (K_B * T)
         ydgdy_err = H_err / (K_B * T)
         x2ddfdxx = -beta * (p**2) * V / (PRESSURE_CONVERSION * K_B * T)
-        x2ddfdxx_err = (_sq_sum(beta_err * V, beta * V_err) * (p**2)
+        x2ddfdxx_err = (np.hypot(beta_err * V, beta * V_err) * (p**2)
                         / (PRESSURE_CONVERSION * K_B * T))
         y2ddfdyy, y2ddfdyy_err = -Cp / K_B, Cp_err / K_B
         xdfdxmxyddfdxy = alpha * p * V / (PRESSURE_CONVERSION * K_B)
-        xdfdxmxyddfdxy_err = (_sq_sum(alpha_err * V, alpha * V_err) * np.abs(p)
-                              / (PRESSURE_CONVERSION * K_B))
+        xdfdxmxyddfdxy_err = (np.hypot(alpha_err * V, alpha * V_err)
+                              * np.abs(p) / (PRESSURE_CONVERSION * K_B))
         N_points = x.shape[0]
         self.g = BSpline(reg_orders=-1, knots=(xknots, yknots))
         self.g.fit(
