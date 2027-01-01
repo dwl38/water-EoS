@@ -9,6 +9,7 @@ from scipy.spatial import Delaunay, QhullError
 from .func import FITTING_TAGS
 from .func.bspline import BSpline
 from .misc import broadcast_and_flatten, geom_mean
+from .surface_utils import hull_equations, in_hull
 
 
 class ObservableSurface:
@@ -73,16 +74,7 @@ class ObservableSurface:
         try:
             points = np.column_stack([x, y])
             triangulation = Delaunay(points)
-            edges = triangulation.convex_hull
-            edge_vec = points[edges[:,1]] - points[edges[:,0]]
-            normals = np.column_stack([edge_vec[:,1], -edge_vec[:,0]])
-            normals /= np.linalg.norm(normals, axis=1, keepdims=True)
-            offsets = -np.einsum('ij,ij->i', normals, points[edges[:,0]])
-            edge_CoM = np.mean(points[np.unique(edges)], axis=0)
-            sign_flip = (((normals @ edge_CoM) + offsets) > 0)
-            normals[sign_flip] *= -1
-            offsets[sign_flip] *= -1
-            self._convex_hull_eqns = np.column_stack([normals, offsets])
+            self._convex_hull_eqns = hull_equations(points, triangulation)
         except QhullError:
             self._convex_hull_eqns = None
 
@@ -174,12 +166,7 @@ class ObservableSurface:
     def _mask_and_cast_to_xy(self, V, T):
         V, T = broadcast_and_flatten(V, T)
         x, y = self._V_ref / V, self._T_ref / T
-        if self._convex_hull_eqns is None:
-            return np.full_like(x, True), x, y
-        points = np.column_stack([x, y])
-        signed_dist = ((points @ self._convex_hull_eqns[:,:-1].T)
-                       + self._convex_hull_eqns[:,-1])
-        return np.all(signed_dist < 1.0e-12, axis=1), x, y
+        return in_hull(x, y, self._convex_hull_eqns), x, y
 
 
     def __call__(self, V, T):

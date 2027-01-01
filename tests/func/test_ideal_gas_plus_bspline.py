@@ -53,6 +53,9 @@ def test_mixed_fitting(logging_dir: Path, rng: np.random.Generator):
     def true_ydfdy(x, y):
         return y * true_dfdy(x, y)
     
+    def true_x2ddfdxx(x, y):
+        return (x**2) * true_ddfdxx(x, y)
+    
     def true_y2ddfdyy(x, y):
         return (y**2) * true_ddfdyy(x, y)
     
@@ -63,6 +66,7 @@ def test_mixed_fitting(logging_dir: Path, rng: np.random.Generator):
         'f': true_f,
         'xdfdx': true_xdfdx,
         'ydfdy': true_ydfdy,
+        'x2ddfdxx': true_x2ddfdxx,
         'y2ddfdyy': true_y2ddfdyy,
         'xdfdx-xyddfdxy': true_xdfdxmxyddfdxy,
     }

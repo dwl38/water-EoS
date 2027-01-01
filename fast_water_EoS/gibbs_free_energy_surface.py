@@ -4,7 +4,9 @@ from ._fes import _FES
 from .func import FITTING_TAGS
 from .func.bspline import BSpline
 from .constants import K_B, PRESSURE_CONVERSION
-from .misc import broadcast_and_flatten, geom_mean
+from .misc import broadcast_and_flatten
+from .surface_utils import (hull_equations, area_weighted_mean, in_hull,
+                            uncertainty_multiplier)
 from .delta_free_energy_surface import _sq_sum
 
 
@@ -296,26 +298,8 @@ class GibbsFreeEnergySurface:
         try:
             points = np.column_stack([x, y])
             triangulation = Delaunay(points)
-            s = triangulation.simplices
-            p0, p1, p2 = points[s[:,0]], points[s[:,1]], points[s[:,2]]
-            areas = 0.5 * np.abs(
-                (((p1[:,0] - p0[:,0]) * (p2[:,1] - p0[:,1]))
-                 - ((p2[:,0] - p0[:,0]) * (p1[:,1] - p0[:,1]))),
-            )
-            weights = np.zeros(points.shape[0], dtype=float)
-            for k in range(3):
-                np.add.at(weights, s[:,k], areas / 3.0)
-            self._H_offset = float(np.dot(weights, H) / np.sum(weights))
-            edges = Delaunay(points).convex_hull
-            edge_vec = points[edges[:,1]] - points[edges[:,0]]
-            normals = np.column_stack([edge_vec[:,1], -edge_vec[:,0]])
-            normals /= np.linalg.norm(normals, axis=1, keepdims=True)
-            offsets = -np.einsum('ij,ij->i', normals, points[edges[:,0]])
-            edge_CoM = np.mean(points[np.unique(edges)], axis=0)
-            sign_flip = (((normals @ edge_CoM) + offsets) > 0)
-            normals[sign_flip] *= -1
-            offsets[sign_flip] *= -1
-            self._convex_hull_eqns = np.column_stack([normals, offsets])
+            self._H_offset = area_weighted_mean(points, triangulation, H)
+            self._convex_hull_eqns = hull_equations(points, triangulation)
         except QhullError:
             self._H_offset = float(np.nanmean(H))
             self._convex_hull_eqns = None
@@ -352,25 +336,18 @@ class GibbsFreeEnergySurface:
              + ([FITTING_TAGS['xdfdx-xyddfdxy'],] * N_points)),
         )
 
-        print(f'Fitted on {N_points} points')
-
         self._N_models = int(N_models)
         self._unc_multiplier = 1.0
         if self._N_models > 0:
             self._committee = self.g.get_bootstrap_committee(
                 np.random.default_rng(82901), self._N_models
             )
-            def _unc_ratio(obs_err, pred_err) -> float:
-                unc_ratios = obs_err / pred_err(p, T)
-                idx = np.isfinite(unc_ratios)
-                if np.count_nonzero(idx) < 4:
-                    return 1.0
-                return geom_mean(unc_ratios[idx])
-            a = _unc_ratio(V_err, self.volume_unc)
-            b = _unc_ratio(Cp_err, self.isobaric_heat_capacity_unc)
-            c = _unc_ratio(alpha_err, self.thermal_expansion_coefficient_unc)
-            d = _unc_ratio(beta_err, self.compressibility_unc)
-            self._unc_multiplier = max(geom_mean([a, b, c, d]), 1.0)
+            self._unc_multiplier = uncertainty_multiplier([
+                (V_err, self.volume_unc),
+                (Cp_err, self.isobaric_heat_capacity_unc),
+                (alpha_err, self.thermal_expansion_coefficient_unc),
+                (beta_err, self.compressibility_unc),
+            ], p, T)
         else:
             self._committee = None
 
@@ -427,12 +404,7 @@ class GibbsFreeEnergySurface:
     def _mask_and_cast_to_xy(self, p, T):
         p, T = broadcast_and_flatten(p, T)
         x, y = p / self._p_ref, self._T_ref / T
-        if self._convex_hull_eqns is None:
-            return np.full_like(x, True), x, y, p, T
-        points = np.column_stack([x, y])
-        signed_dist = ((points @ self._convex_hull_eqns[:,:-1].T)
-                       + self._convex_hull_eqns[:,-1])
-        return np.all(signed_dist < 1.0e-12, axis=1), x, y, p, T
+        return in_hull(x, y, self._convex_hull_eqns), x, y, p, T
 
 
     def _committee_unc(self, x, y, derivs, func):

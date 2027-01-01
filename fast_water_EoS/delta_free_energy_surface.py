@@ -6,7 +6,9 @@ from .func.bspline import BSpline
 from .free_energy_surface import FreeEnergySurface
 from .constants import (K_B, PRESSURE_CONVERSION, CRITICAL_VOLUME,
                         CRITICAL_TEMPERATURE)
-from .misc import broadcast_and_flatten, geom_mean, harm_mean
+from .misc import broadcast_and_flatten, harm_mean
+from .surface_utils import (hull_equations, area_weighted_mean, in_hull,
+                            uncertainty_multiplier)
 
 
 def _sq_sum(a, b):
@@ -106,28 +108,9 @@ class DeltaFreeEnergySurface(_FES):
         try:
             points = np.column_stack([x, y])
             triangulation = Delaunay(points)
-            s = triangulation.simplices
-            p0, p1, p2 = points[s[:,0]], points[s[:,1]], points[s[:,2]]
-            areas = 0.5 * np.abs(
-                (((p1[:,0] - p0[:,0]) * (p2[:,1] - p0[:,1]))
-                 - ((p2[:,0] - p0[:,0]) * (p1[:,1] - p0[:,1]))),
-            )
-            weights = np.zeros(points.shape[0], dtype=float)
-            for k in range(3):
-                np.add.at(weights, s[:,k], areas / 3.0)
-            valid = np.isfinite(delta_U)
-            self._U_offset = float(np.dot(weights[valid], delta_U[valid])
-                                   / np.sum(weights[valid]))
-            edges = triangulation.convex_hull
-            edge_vec = points[edges[:,1]] - points[edges[:,0]]
-            normals = np.column_stack([edge_vec[:,1], -edge_vec[:,0]])
-            normals /= np.linalg.norm(normals, axis=1, keepdims=True)
-            offsets = -np.einsum('ij,ij->i', normals, points[edges[:,0]])
-            edge_CoM = np.mean(points[np.unique(edges)], axis=0)
-            sign_flip = (((normals @ edge_CoM) + offsets) > 0)
-            normals[sign_flip] *= -1
-            offsets[sign_flip] *= -1
-            self._convex_hull_eqns = np.column_stack([normals, offsets])
+            self._U_offset = area_weighted_mean(points, triangulation,
+                                                delta_U)
+            self._convex_hull_eqns = hull_equations(points, triangulation)
         except QhullError:
             self._U_offset = np.nanmean(delta_U)
             self._convex_hull_eqns = None
@@ -189,17 +172,12 @@ class DeltaFreeEnergySurface(_FES):
                 np.random.default_rng(82901), self._N_models,
             )
             self._unc_multiplier = 1.0
-            def _unc_ratio(obs_err, pred_err) -> float:
-                unc_ratios = obs_err / pred_err(V, T)
-                idx = np.isfinite(unc_ratios)
-                if np.count_nonzero(idx) < 4:
-                    return 1.0
-                return geom_mean(unc_ratios[idx])
-            a = _unc_ratio(p_err, self.pressure_unc)
-            b = _unc_ratio(U_err, self.internal_energy_unc)
-            c = _unc_ratio(Cv_err, self.heat_capacity_unc)
-            d = _unc_ratio(gamma_err, self.thermal_pressure_coefficient_unc)
-            self._unc_multiplier = max(geom_mean([a, b, c, d]), 1.0)
+            self._unc_multiplier = uncertainty_multiplier([
+                (p_err, self.pressure_unc),
+                (U_err, self.internal_energy_unc),
+                (Cv_err, self.heat_capacity_unc),
+                (gamma_err, self.thermal_pressure_coefficient_unc),
+            ], V, T)
         else:
             self._committee = None
             self._unc_multiplier = 1.0
@@ -268,12 +246,7 @@ class DeltaFreeEnergySurface(_FES):
     def _mask_and_cast_to_xy(self, V, T):
         V, T = broadcast_and_flatten(V, T)
         x, y = self._V_ref / V, self._T_ref / T
-        if self._convex_hull_eqns is None:
-            return np.full_like(x, True), x, y, V, T
-        points = np.column_stack([x, y])
-        signed_dist = ((points @ self._convex_hull_eqns[:,:-1].T)
-                       + self._convex_hull_eqns[:,-1])
-        return np.all(signed_dist < 1.0e-12, axis=1), x, y, V, T
+        return in_hull(x, y, self._convex_hull_eqns), x, y, V, T
 
 
     def free_energy(self, V, T):
